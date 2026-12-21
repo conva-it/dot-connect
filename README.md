@@ -8,6 +8,7 @@
   <a href="docs/setup.md">Setup</a> ·
   <a href="docs/privacy.md">Privacy</a> ·
   <a href="docs/architecture.md">Architecture</a> ·
+  <a href="DotUI/README.md">Dot UI</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
@@ -20,11 +21,11 @@ Dot Connect is a menu bar app for Apple Silicon Macs. Pair one ChatGPT conversat
 
 For example, you can ask *“Find the delivery date in my Studio mailbox and check whether it changed in the project group chat.”* You can then draft a reply, review the recipient and text, and approve it in ChatGPT.
 
-**Developer preview · 0.6.0** — Build from source on macOS 14 or later. Remote access requires a ChatGPT workspace with custom MCP and [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) support. Check availability before configuring accounts.
+**Developer preview · 0.7.0** — Build from source on macOS 14 or later. Remote access requires a ChatGPT workspace with custom MCP and [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) support. Check availability before configuring accounts.
 
 ## Try it locally
 
-Install Xcode or its Command Line Tools with a recent macOS SDK, Go 1.27.5 and [uv](https://docs.astral.sh/uv/). Run these commands in a native arm64 shell.
+Install Xcode 26 or later, Go 1.27.5 and [uv](https://docs.astral.sh/uv/). Run these commands in a native arm64 shell.
 
 ```sh
 git clone https://github.com/conva-it/dot-connect.git
@@ -36,6 +37,12 @@ bash Scripts/build.sh
 The scripts fetch build dependencies, run synthetic checks and print the path to the locally signed app. Move **Dot Connect.app** to Applications before turning on launch at login. There is no notarized download in this preview.
 
 The first run checks the embedded MCP server with two fictional mailboxes and one sample chat. You can try it without credentials. When you want to connect a real account, follow the [setup guide](docs/setup.md).
+
+## Finding your way around
+
+Press **⌘K** to jump to a page or mailbox by name. Use **⌘F** in Email accounts to filter the list and **⌘N** to add an account. The menu bar shows the tunnel status and the number of mailboxes shared with ChatGPT, even when the main window is closed.
+
+[Dot UI](DotUI/README.md) is the local Swift package used throughout the app. It has no third-party dependencies.
 
 ## What works
 

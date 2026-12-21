@@ -7,6 +7,8 @@ cache="${DC_CACHE:-$work}"
 source Scripts/runtime.sh
 export GOCACHE="${GOCACHE:-$cache/gocache}" GOPATH="${GOPATH:-$cache/gopath}" GOTOOLCHAIN=local
 flags=(-swift-version 5 -target arm64-apple-macosx14.0 -module-cache-path "$cache/modules" -whole-module-optimization)
+source Scripts/dot-ui.sh
+swift test "${ui_args[@]}"
 cp -R App Engine Tests Storage Design WhatsApp "$work/"
 bash Scripts/stage.sh "$work/Gateway"
 cp Gateway/test*.py "$work/Gateway/"
@@ -26,7 +28,7 @@ codesign --force --sign - --timestamp=none "$bundle/Helpers/DotMail"
 digest=$(shasum -a 256 "$bundle/Helpers/DotMail" | awk '{print $1}')
 printf 'let engineFingerprint="%s"\n' "$digest" > Build.swift
 echo 'let whatsappFingerprint=""' >> Build.swift
-swiftc "${flags[@]}" App/WhatsApp*.swift Tests/WhatsAppTests.swift Build.swift -o WhatsAppRunner
+swiftc "${flags[@]}" -D WHATSAPP_TESTS App/WhatsApp*.swift Tests/WhatsAppTests.swift Build.swift -o WhatsAppRunner
 ./WhatsAppRunner
 swiftc "${flags[@]}" App/CredentialsVault.swift Tests/CredentialsTests.swift -o CredentialsRunner
 ./CredentialsRunner
@@ -40,7 +42,7 @@ fi
 if [[ " $* " == *" --screens "* ]]; then
     swiftc "${flags[@]}" Design/Icon.swift -o draw
     ./draw "$work/assets"
-    swiftc "${flags[@]}" -D SCREENSHOTS App/*.swift Storage/*.swift Tests/Preview.swift Build.swift -o preview
+    swiftc "${flags[@]}" "${ui_flags[@]}" -D SCREENSHOTS App/*.swift Storage/*.swift Tests/Preview.swift Build.swift -o preview
     ./preview "$work"
 fi
 echo "Test output in $work"

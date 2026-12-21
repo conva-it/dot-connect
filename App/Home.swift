@@ -1,49 +1,27 @@
+import DotUI
 import ServiceManagement
 import SwiftUI
 
 struct Dashboard: View {
-    @EnvironmentObject var model: Center
-    @EnvironmentObject var remote: RemoteCenter
+    @EnvironmentObject private var model: Center
+    @EnvironmentObject private var remote: RemoteCenter
     @Environment(\.scenePhase) private var phase
-    @Environment(\.colorScheme) private var scheme
-    private var sidebarLabel: Color { scheme == .dark ? .white : Color(white: 0.11) }
-    private var sidebarIcon: Color { scheme == .dark ? Color(white: 0.80) : Color(white: 0.32) }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var searching = false
+    @State private var toast: Entry?
+
     var body: some View {
         NavigationSplitView {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 9) {
-                    Mark(size: 35)
-                    Text("Dot Connect").font(.system(size: 16, weight: .semibold)).tracking(-0.45)
-                        .foregroundStyle(sidebarLabel)
-                }.padding(.horizontal, 16).padding(.top, 13).padding(.bottom, 19)
-                List {
-                    entry(.overview)
-                    entry(.setup)
-                    Section {
-                        entry(.accounts)
-                        entry(.whatsapp)
-                    } header: {
-                        Text("Sources").foregroundStyle(sidebarIcon)
-                    }
-                    Section {
-                        entry(.access)
-                        entry(.connector)
-                        entry(.credentials)
-                        entry(.events)
-                    } header: {
-                        Text("System").foregroundStyle(sidebarIcon)
-                    }
-                }.listStyle(.sidebar).environment(\.defaultMinListRowHeight, 34)
-                entry(.settings).padding(.horizontal, 12).padding(.bottom, 16)
-            }.navigationSplitViewColumnWidth(min: 198, ideal: 215, max: 260)
+            sidebar.navigationSplitViewColumnWidth(min: 206, ideal: 222, max: 260)
         } detail: {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: Paint.sectionGap) {
                     HStack {
-                        Text(model.page.rawValue).font(.system(size: 26, weight: .semibold)).tracking(-0.85)
+                        Text(model.page.rawValue).font(Paint.title).tracking(-0.75)
+                            .accessibilityAddTraits(.isHeader)
                         Spacer()
                         if model.page == .accounts || model.page == .overview { AddButton() }
-                    }.padding(.bottom, 3)
+                    }.frame(minHeight: 34)
                     if !model.loaded {
                         HStack {
                             InlineRow(
@@ -63,25 +41,89 @@ struct Dashboard: View {
                     case .events: Events()
                     case .settings: Preferences()
                     }
-                }.frame(maxWidth: 780, alignment: .leading).padding(.horizontal, 36)
-                    .padding(.top, 22).padding(.bottom, 34).frame(maxWidth: .infinity)
-            }.background(Paint.canvas).navigationTitle("").id(model.page)
-        }.navigationSplitViewStyle(.balanced)
-            .frame(minWidth: 890, minHeight: 605)
-            .sheet(item: $model.edit) { req in Editor(request: req).environmentObject(model) }
-            .alert(
-                "Dot Connect",
-                isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })
-            ) {
-                Button("OK") { model.alert = nil }
-            } message: {
-                Text(model.alert ?? "")
-            }
-            .onChange(of: phase) { _, value in
-                if value == .active && !model.busy && model.edit == nil && model.loaded {
-                    model.starting = SMAppService.mainApp.status
                 }
+                .frame(maxWidth: 760, alignment: .leading)
+                .padding(.horizontal, 34).padding(.top, 24).padding(.bottom, 32)
+                .frame(maxWidth: .infinity)
+            }.background(Paint.canvas).navigationTitle("").id(model.page)
+                .overlay(alignment: .bottom) {
+                    if let toast {
+                        DotToast(toast.title, icon: toast.icon).padding(.bottom, 18)
+                            .transition(.opacity).allowsHitTesting(false)
+                    }
+                }
+        }
+        .navigationSplitViewStyle(.balanced).frame(minWidth: 910, minHeight: 612)
+        .sheet(item: $model.edit) { req in Editor(request: req).environmentObject(model) }
+        .sheet(isPresented: $searching) { QuickJump() }
+        .alert(
+            "Dot Connect",
+            isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })
+        ) {
+            Button("OK") { model.alert = nil }
+        } message: {
+            Text(model.alert ?? "")
+        }
+        .onChange(of: phase) { _, value in
+            if value == .active && !model.busy && model.edit == nil && model.loaded {
+                model.starting = SMAppService.mainApp.status
             }
+        }
+        .onChange(of: model.history.first?.id) { _, _ in
+            guard let item = model.history.first, item.icon != "power", phase == .active else { return }
+            withAnimation(Paint.feedback(reduced: reduceMotion)) { toast = item }
+        }
+        .task(id: toast?.id) {
+            guard toast != nil else { return }
+            do { try await Task.sleep(for: .seconds(2.5)) } catch { return }
+            withAnimation(Paint.feedback(reduced: reduceMotion)) { toast = nil }
+        }
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Mark(size: 36)
+                Text("Dot Connect").font(.system(size: 16, weight: .semibold)).tracking(-0.48).foregroundStyle(
+                    Paint.ink)
+            }.padding(.horizontal, 16).padding(.vertical, 18)
+            Button {
+                searching = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").accessibilityHidden(true)
+                    Text("Quick find")
+                    Spacer()
+                    Text("⌘K").font(.system(size: 11, weight: .medium)).accessibilityHidden(true)
+                }
+                .font(.system(size: 12.5)).foregroundStyle(Paint.muted)
+                .padding(.horizontal, 10).frame(height: 32)
+                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Paint.edge, lineWidth: 0.6))
+            }.buttonStyle(DotRowStyle()).keyboardShortcut("k").padding(.horizontal, 16)
+                .disabled(model.busy || model.edit != nil)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    entry(.overview)
+                    entry(.setup)
+                    group("Sources")
+                    entry(.accounts)
+                    entry(.whatsapp)
+                    group("Manage")
+                    entry(.access)
+                    entry(.credentials)
+                    entry(.connector)
+                    entry(.events)
+                }.padding(.horizontal, 12).padding(.vertical, 16)
+            }
+            Rectangle().fill(Paint.edge).frame(height: 1).padding(.horizontal, 18)
+            entry(.settings).padding(.horizontal, 12).padding(.vertical, 10)
+        }
+    }
+
+    private func group(_ text: String) -> some View {
+        Text(text).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Paint.muted)
+            .padding(.leading, 11).padding(.top, 18).padding(.bottom, 5).accessibilityAddTraits(.isHeader)
     }
 
     private func entry(_ page: Page) -> some View {
@@ -89,17 +131,37 @@ struct Dashboard: View {
         return Button {
             model.page = page
         } label: {
-            HStack(spacing: 9) {
-                Image(systemName: page.icon).font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(current ? Paint.brand : sidebarIcon).frame(width: 20)
-                Text(page.rawValue).font(.system(size: 13, weight: current ? .medium : .regular))
-                    .foregroundStyle(sidebarLabel)
+            HStack(spacing: 10) {
+                Image(systemName: page.icon).font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(current ? Paint.brand : Paint.muted).frame(width: 19)
+                    .accessibilityHidden(true)
+                Text(page.rawValue).font(.system(size: 13, weight: current ? .semibold : .regular))
                 Spacer(minLength: 0)
-            }.padding(.horizontal, 10).frame(height: 34)
-                .background(sidebarLabel.opacity(current ? 0.085 : 0), in: RoundedRectangle(cornerRadius: 10))
-                .contentShape(Rectangle())
-        }.buttonStyle(.plain).listRowInsets(.init(top: 0, leading: 1, bottom: 0, trailing: 1))
-            .accessibilityAddTraits(current ? .isSelected : [])
+                if page == .setup && remote.live {
+                    Circle().fill(Paint.dot).frame(width: 7, height: 7).accessibilityLabel("Connected")
+                }
+                if page == .accounts && !model.accounts.isEmpty {
+                    Text("\(model.accounts.count)").font(.caption.monospacedDigit()).foregroundStyle(
+                        Paint.muted)
+                }
+            }
+            .padding(.horizontal, 11).frame(height: 35)
+            .foregroundStyle(current ? Paint.brand : Paint.ink)
+            .background(Paint.brand.opacity(current ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 10))
+        }.buttonStyle(DotRowStyle()).accessibilityAddTraits(current ? .isSelected : [])
+    }
+}
+
+extension RemoteCenter {
+    var live: Bool { state == "ready" && paired }
+    var connectionLabel: String {
+        switch state {
+        case "ready": return paired ? "Connected" : "Ready to pair"
+        case "starting": return "Connecting"
+        case "offline": return "Offline"
+        case "failed": return "Check connection"
+        default: return saved ? "Stopped" : "Not configured"
+        }
     }
 }
 
@@ -108,180 +170,103 @@ struct Overview: View {
     @EnvironmentObject private var wa: WhatsAppController
     @EnvironmentObject private var remote: RemoteCenter
     @EnvironmentObject private var health: GatewayHealth
-    private var live: Bool { remote.state == "ready" && remote.paired }
-    private var summary: String {
-        if live { return "One chat paired through a private tunnel" }
-        if remote.state == "starting" { return "Opening the private tunnel…" }
-        if remote.state == "ready" { return "Pair a ChatGPT conversation" }
-        return remote.saved ? "Check your ChatGPT connection" : "Set up a private connection"
-    }
-    private var state: String {
-        if live { return "Online" }
-        if remote.state == "starting" { return "Starting" }
-        if remote.state == "ready" { return "Pair" }
-        return remote.saved ? "Offline" : "Set up"
-    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            Button {
-                model.page = .setup
-            } label: {
-                HStack(spacing: 16) {
-                    Image(systemName: "sparkles").font(.system(size: 23, weight: .medium))
-                        .frame(width: 48, height: 48).foregroundStyle(.white)
-                        .background(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.31, green: 0.33, blue: 0.49),
-                                    Color(red: 0.1, green: 0.11, blue: 0.19),
-                                ], startPoint: .topLeading, endPoint: .bottomTrailing),
-                            in: RoundedRectangle(cornerRadius: 15))
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("ChatGPT").font(.system(size: 19, weight: .semibold)).tracking(-0.4)
-                        Text(summary).font(.system(size: 12.5)).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Badge(text: state, color: live ? Paint.active : Paint.brand)
-                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
-                }.padding(.horizontal, 21).frame(minHeight: 104)
-                    .background(Paint.panel)
-                    .overlay(alignment: .trailing) {
-                        Orbits().frame(width: 280, height: 104).padding(.trailing, 48).allowsHitTesting(false)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 18))
-                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Paint.edge, lineWidth: 0.7))
-                    .contentShape(Rectangle())
-            }.buttonStyle(RowHighlight())
-            VStack(alignment: .leading, spacing: 10) {
+        ConnectionBanner()
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
                 SectionTitle(title: "Sources")
-                Panel {
-                    ServiceLine(
-                        icon: "bubble.left.and.bubble.right.fill", color: Paint.active, title: "WhatsApp",
-                        note: wa.linked
-                            ? (live && remote.whatsAppAllowed
-                                ? (remote.writes && wa.writer.enabled ? "Send with confirmation" : "Read only")
-                                : "On this Mac") : "Scan a QR code to link your phone",
-                        state: wa.status, active: wa.online, action: { model.page = .whatsapp })
-                    ForEach(model.accounts) { item in
-                        Divider().padding(.leading, 72)
-                        mail(item.name, item.id, item.kind.symbol, item.enabled, item.kind.title)
-                    }
-                    if model.accounts.isEmpty {
-                        Divider().padding(.leading, 72)
-                        ServiceLine(
-                            icon: "envelope.fill", color: Paint.blue, title: "Email",
-                            note: "iCloud Mail, Gmail and other IMAP accounts", state: "Add",
-                            action: { model.page = .accounts })
-                    }
-                }
+                Spacer()
+                Button {
+                    model.page = .access
+                } label: {
+                    Text("Mail permissions").font(.system(size: 12, weight: .medium))
+                }.buttonStyle(.plain).foregroundStyle(Paint.brand)
             }
-            VStack(alignment: .leading, spacing: 10) {
-                SectionTitle(title: "System")
-                Panel {
-                    ServiceLine(
-                        icon: "point.3.connected.trianglepath.dotted", color: Paint.brand, title: "MCP server",
-                        note: health.report.map { "Local diagnostics · \($0.tools.count) tools checked" }
-                            ?? "Local connector diagnostics",
-                        state: health.status, active: health.report != nil && !health.checking,
-                        action: { model.page = .connector })
+            Panel {
+                ForEach(model.accounts) { item in
+                    mailbox(item)
+                    Divider().padding(.leading, 64)
+                }
+                if model.accounts.isEmpty {
+                    DotAccountRow(
+                        icon: "envelope.fill", color: Paint.blue, title: "Email",
+                        subtitle: "iCloud Mail, Gmail or another IMAP provider", status: "Set up"
+                    ) {
+                        model.page = .accounts
+                    }
+                    Divider().padding(.leading, 64)
+                }
+                ChatRow(writer: wa.writer)
+            }
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "On this Mac")
+            Panel {
+                DotAccountRow(
+                    icon: "server.rack", color: Paint.brand, title: "MCP server",
+                    subtitle: health.report.map { "Local check · \($0.tools.count) tools tested" }
+                        ?? "Run diagnostics without accessing your accounts",
+                    status: health.status, active: health.report != nil && !health.checking
+                ) {
+                    model.page = .connector
                 }
             }
         }
     }
-    private func mail(_ label: String, _ id: UUID, _ symbol: String, _ enabled: Bool, _ provider: String)
-        -> some View
-    {
-        let rule = remote.mailRules[id.uuidString]
-        let active = live && enabled && rule != nil
-        let status = active ? "Connected" : !enabled ? "Paused" : !live ? "Local" : "Connect"
-        return ServiceLine(
-            icon: symbol, color: provider == Provider.google.title ? .red : Paint.blue, title: label,
-            note: active
-                ? (rule?.send == true ? "\(provider) · Send with confirmation" : "\(provider) · Read only")
-                : provider,
-            state: status, active: active,
-            action: {
-                model.selection = id
-                model.page = .accounts
-            })
-    }
-}
 
-private struct Orbits: View {
-    var body: some View {
-        Canvas { context, size in
-            for i in 0..<13 {
-                let x = CGFloat(i) * 9
-                var path = Path()
-                path.move(to: .init(x: x - 24, y: size.height + 6))
-                path.addCurve(
-                    to: .init(x: x + 130, y: -8), control1: .init(x: x + 80, y: 78 - x / 2),
-                    control2: .init(x: x + 28, y: 36 + x / 2))
-                context.stroke(path, with: .color(.indigo.opacity(0.12)), lineWidth: 0.8)
-            }
-        }.mask(
-            LinearGradient(colors: [.clear, .white, .clear, .clear], startPoint: .leading, endPoint: .trailing)
-        ).accessibilityHidden(true)
-    }
-}
-
-private struct ServiceLine: View {
-    let icon: String
-    let color: Color
-    let title: String
-    let note: String
-    let state: String
-    var active = false
-    var action: (() -> Void)?
-    @State private var over = false
-    var body: some View {
-        if let action {
-            Button(action: action) {
-                content.background(
-                    Color.primary.opacity(over ? 0.032 : 0), in: RoundedRectangle(cornerRadius: 13))
-            }.buttonStyle(RowHighlight()).onHover { over = $0 }
-        } else {
-            content
+    private func mailbox(_ item: MailAccount) -> some View {
+        let rule = remote.mailRules[item.id.uuidString]
+        let shared = remote.live && item.enabled && rule != nil
+        let status =
+            !item.enabled
+            ? "Paused"
+            : !shared
+                ? "On this Mac"
+                : (rule?.send == true && item.allowSend ? "Send with approval" : "Read only")
+        return DotAccountRow(
+            icon: item.kind.symbol, color: item.kind == .google ? .red : Paint.blue,
+            title: item.name, subtitle: item.kind.title, status: status, active: shared
+        ) {
+            model.openAccount(item)
         }
     }
-    private var content: some View {
-        HStack(spacing: 15) {
-            Tile(symbol: icon, color: color, size: 36)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 14, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                Text(note).font(.system(size: 12.5)).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 8)
-            HStack(spacing: 7) {
-                if active { Circle().fill(Paint.dot).frame(width: 7, height: 7) }
-                Text(state).font(.system(size: 12.5)).foregroundStyle(active ? Paint.active : Color.secondary)
-            }
-            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.tertiary).opacity(action == nil ? 0 : 1)
-        }.padding(.horizontal, 19).frame(minHeight: 70).contentShape(Rectangle())
-    }
-}
-private struct RowHighlight: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.background(
-            Color.primary.opacity(configuration.isPressed ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 12))
+
+    private struct ChatRow: View {
+        @EnvironmentObject var model: Center
+        @EnvironmentObject var wa: WhatsAppController
+        @EnvironmentObject var remote: RemoteCenter
+        @ObservedObject var writer: WAWriter
+        var body: some View {
+            let shared = remote.live && remote.whatsAppAllowed && wa.online
+            let status =
+                !shared
+                ? (wa.online ? "On this Mac" : wa.status)
+                : (remote.writes && writer.enabled && wa.online ? "Send with approval" : "Read only")
+            DotAccountRow(
+                icon: "bubble.left.and.bubble.right.fill", color: Paint.active, title: "WhatsApp",
+                subtitle: wa.linked ? "Linked device" : "Link your phone with a QR code",
+                status: status, active: shared
+            ) { model.page = .whatsapp }
+        }
     }
 }
 
 struct EmptyAccounts: View {
-    @EnvironmentObject var model: Center
+    @EnvironmentObject private var model: Center
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle(title: "Choose a mail provider")
             Panel {
                 ForEach([Provider.icloud, .google, .custom]) { provider in
-                    if provider != .icloud { Divider().padding(.leading, 72) }
-                    ServiceLine(
-                        icon: provider.symbol, color: provider == .icloud ? Paint.blue : Paint.brand,
+                    if provider != .icloud { Divider().padding(.leading, 64) }
+                    DotAccountRow(
+                        icon: provider.symbol, color: provider == .google ? .red : Paint.blue,
                         title: provider == .custom ? "Other IMAP account" : provider.title,
-                        note: provider == .custom
-                            ? "Enter your provider’s server details" : "Server settings included", state: "",
-                        action: { model.add(provider) })
+                        subtitle: provider == .custom
+                            ? "Enter your provider’s server details" : "Server settings included",
+                        status: ""
+                    ) { model.add(provider) }
                 }
             }.disabled(!model.loaded || model.busy)
         }

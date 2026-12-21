@@ -6,7 +6,7 @@ Start with [the local build](../README.md#try-it-locally). Keep sending off whil
 
 ### Email
 
-Open **Email accounts → Add account**. Pick a recognizable name for each mailbox, especially if two accounts use the same provider. Choose iCloud Mail, Gmail or custom IMAP.
+Open **Email accounts** and choose a provider, or press **⌘N** to open the editor. Pick a recognizable name for each mailbox, especially if two accounts use the same provider. Choose iCloud Mail, Gmail or custom IMAP.
 
 - Use the provider's [Apple app-specific password](https://support.apple.com/en-us/102525) or [Google app password](https://support.google.com/accounts/answer/185833) where supported. This version does not implement a browser OAuth flow.
 - For an iCloud custom domain, use the mailbox's primary login if the alias cannot sign in. For sending, check the SMTP username and allowed sender with your provider.
@@ -23,7 +23,7 @@ Only text synchronized to the linked device is searchable. A newly linked device
 
 ## 2. Connect a private tunnel
 
-1. Check the [OpenAI tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) and your workspace policy. If the required controls are missing, stay in local mode.
+1. Open **ChatGPT** in the sidebar for the three setup steps. Check the [OpenAI tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) and your workspace policy. If the required controls are missing, stay in local mode.
 2. Create a dedicated tunnel on [OpenAI Platform](https://platform.openai.com/settings/organization/tunnels). Limit access to the intended organization and workspace. Do not reuse a tunnel that another connector is serving.
 3. Create a restricted runtime key with only **Tunnels → Read and Use**. In the app, open **Tunnel key** and enter the tunnel ID and key. Never send these values to a chat, issue or contributor.
 4. Go to **ChatGPT → Start** and wait for **Online**. Keep the Mac awake. You do not need to configure port forwarding or a public web server.
@@ -46,6 +46,12 @@ The app offers separate tests for email and WhatsApp. Use the test prompt from t
 | WhatsApp | `Test`, `+12025550123`, text `Simulation only`, draft `test` | `simulated_no_send` |
 
 Only after the correct result and a visible permission request should you switch on sending for that source. WhatsApp also requires local sending to be enabled. Check the account, number, recipients, text and filenames on every send. Email drafts expire after three minutes and WhatsApp previews after one minute. After an uncertain result, check the destination app before trying again.
+
+## Navigation and privacy
+
+Open **Overview** to check which sources are available to the paired chat. **Read only** and **Send with approval** describe the chat’s access. **On this Mac** indicates a local source without an active chat connection. The native menu bar panel omits mailbox names and addresses.
+
+Use **⌘K** to find a page or account. Use the arrow keys to select a result, Return to open it and Escape to dismiss. Quick find only searches page titles, account names and provider names in memory. In **Email accounts**, **⌘F** filters the list. Address matching follows **Settings → Hide email addresses in lists**.
 
 ## Troubleshooting
 

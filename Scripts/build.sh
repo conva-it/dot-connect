@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 work=$(mktemp -d /private/tmp/dot-build.XXXXXX)
 cache="${DC_CACHE:-$work}"
 source Scripts/runtime.sh
+source Scripts/dot-ui.sh
 export GOCACHE="${GOCACHE:-$cache/gocache}" GOPATH="${GOPATH:-$cache/gopath}" GOTOOLCHAIN=local
 flags=(-swift-version 5 -target arm64-apple-macosx14.0 -module-cache-path "$cache/modules")
 # Build a stable snapshot even if a File Provider updates source mtimes.
@@ -37,7 +38,7 @@ digest=$(shasum -a 256 "$out/Helpers/DotMail" | awk '{print $1}')
 printf 'let engineFingerprint="%s"\n' "$digest" > "$work/Build.swift"
 wa=$(shasum -a 256 "$out/Helpers/DotWhatsApp" | awk '{print $1}')
 printf 'let whatsappFingerprint="%s"\n' "$wa" >> "$work/Build.swift"
-swiftc "${flags[@]}" -O -whole-module-optimization App/*.swift Storage/*.swift "$work/Build.swift" -o "$out/MacOS/DotConnect"
+swiftc "${flags[@]}" -O -whole-module-optimization "${ui_flags[@]}" App/*.swift Storage/*.swift "$work/Build.swift" -o "$out/MacOS/DotConnect"
 codesign --force --sign - --timestamp=none --options runtime "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 "$out/MacOS/DotConnect" --check-local-mcp

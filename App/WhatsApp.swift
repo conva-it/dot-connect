@@ -372,6 +372,7 @@ import SwiftUI
     }
 }
 
+#if !WHATSAPP_TESTS
 struct WhatsAppPage: View {
     @EnvironmentObject private var wa: WhatsAppController
     @Environment(\.scenePhase) private var phase
@@ -379,103 +380,80 @@ struct WhatsAppPage: View {
     @State private var askErase = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            group {
-                HStack(spacing: 14) {
-                    Image(systemName: "bubble.left.and.bubble.right.fill")
-                        .font(.system(size: 20, weight: .medium))
-                        .frame(width: 44, height: 44)
-                        .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
+        VStack(alignment: .leading, spacing: Paint.sectionGap) {
+            Panel {
+                HStack(spacing: Paint.gap) {
+                    Tile(symbol: "bubble.left.and.bubble.right.fill", color: Paint.active, size: 44)
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("WhatsApp on this Mac").font(.headline)
-                        HStack(spacing: 6) {
-                            Circle().fill(wa.online ? Color.green : .secondary).frame(width: 6, height: 6)
-                            Text(wa.status).font(.subheadline).foregroundStyle(.secondary)
-                        }
+                        Text(wa.linked ? "WhatsApp on this Mac" : "Link your phone")
+                            .font(.system(size: 16, weight: .semibold))
+                        Badge(text: wa.status, color: wa.online ? Paint.active : Paint.muted)
                     }
-                    Spacer()
-                    if wa.busy {
-                        ProgressView().controlSize(.small)
-                    } else if wa.removalNeeded {
-                        Button("Finish removing…", role: .destructive) { askErase = true }
-                    } else if wa.pairing {
-                        Button("Cancel") { wa.cancelPairing() }
-                    } else if wa.linked {
-                        if wa.running {
-                            Button("Pause") { wa.pause() }
-                        } else {
-                            Button("Resume") { wa.resume() }
-                        }
-                    } else {
-                        Button {
-                            askPair = true
-                        } label: {
-                            Label("Link device", systemImage: "qrcode")
-                        }
-                        .controlSize(.large).buttonStyle(.borderedProminent)
-                    }
-                }
+                    Spacer(minLength: 4)
+                    connectionAction
+                }.padding(Paint.inset)
                 if let notice = wa.notice {
-                    Divider()
-                    Text(notice).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Divider().padding(.leading, 16)
+                    Label {
+                        Text(verbatim: notice).fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "info.circle")
+                    }.font(.callout).padding(Paint.inset)
                 }
                 if wa.pairing {
                     Divider()
-                    HStack(spacing: 22) {
-                        if let qr = wa.qr, let deadline = wa.expiration {
-                            TimelineView(.periodic(from: .now, by: 1)) { context in
-                                if context.date < deadline && phase == .active {
-                                    Image(decorative: qr, scale: 1).interpolation(.none).resizable()
-                                        .frame(width: 204, height: 204).padding(18)
-                                        .background(.white, in: RoundedRectangle(cornerRadius: 14))
-                                        .privacySensitive()
-                                } else {
-                                    ProgressView().frame(width: 240, height: 240)
-                                }
-                            }
-                        } else {
-                            ProgressView("Waiting for code…").frame(width: 240, height: 240)
-                        }
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("On your phone").font(.headline)
-                            Text(
-                                "Open WhatsApp settings or the main menu. Choose Linked devices, then Link a device."
-                            ).fixedSize(horizontal: false, vertical: true)
-                            Text("Scan the code on this Mac. Keep the code private and avoid screenshots.")
-                                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    linkInstructions.padding(Paint.inset)
+                } else if !wa.linked && !wa.removalNeeded && !wa.busy {
+                    Divider().padding(.leading, 16)
+                    Text("Scan a QR code with WhatsApp to sync your chats. You can decide what to share with ChatGPT after linking.")
+                        .font(.callout).foregroundStyle(Paint.muted)
+                        .fixedSize(horizontal: false, vertical: true).padding(Paint.inset)
+                }
+            }
+
+            if !wa.pairing && !wa.removalNeeded {
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionTitle(title: "Access")
+                    Panel {
+                        InlineRow(
+                            icon: "text.bubble", title: "Individual and group chats",
+                            subtitle: "Only message text syncs. Dot Connect skips media and never sends read receipts."
+                        ).padding(Paint.inset)
+                        if wa.linked {
+                            Divider().padding(.leading, 64)
+                            WAWriteSettings(wa: wa, writer: wa.writer).padding(Paint.inset)
+                            Divider().padding(.leading, 64)
+                            WAConversationAccess(wa: wa, writer: wa.writer).padding(Paint.inset)
                         }
                     }
                 }
             }
 
-            Text("Access and privacy").font(.headline).padding(.leading, 2)
-            group {
-                row(
-                    "eye", "Reading messages",
-                    "Individual and group chat text. Dot Connect doesn’t download media or send read receipts.")
-                Divider()
-                WAWriteSettings(wa: wa, writer: wa.writer)
-                Divider()
-                row(
-                    "lock", "Storage on this Mac",
-                    "Up to 90 days of available message text, encrypted with a key in Keychain. Keep Dot Connect open to sync."
-                )
-                Divider()
-                row(
-                    "person.badge.key", "ChatGPT access",
-                    "Choose ChatGPT in the sidebar to share this device. Require confirmation for each send.")
-            }
-            if wa.localData && !wa.removalNeeded {
-                HStack {
-                    Button("Remove local data…", role: .destructive) { askErase = true }
-                        .disabled(wa.busy || wa.pairing)
-                    Spacer()
+            if !wa.pairing {
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionTitle(title: "Local storage")
+                    Panel {
+                        HStack(spacing: Paint.gap) {
+                            InlineRow(
+                                icon: "lock.shield", title: "Encrypted history",
+                                subtitle: "Up to 90 days of available text. The encryption key stays in Keychain."
+                            )
+                            if wa.localData && !wa.removalNeeded {
+                                Button("Remove local data…", role: .destructive) { askErase = true }
+                                    .disabled(wa.busy).fixedSize()
+                            }
+                        }.padding(Paint.inset)
+                    }
                 }
             }
-            Text(
-                "Dot Connect uses whatsmeow, an unofficial client. WhatsApp may disconnect this device or restrict your account."
-            )
-            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+
+            Label {
+                Text("Dot Connect uses whatsmeow, an unofficial client. WhatsApp may disconnect this device or restrict your account.")
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "info.circle")
+            }
+            .font(.callout).foregroundStyle(Paint.muted).padding(.horizontal, 4)
         }
         .onDisappear {
             wa.cancelPairing()
@@ -486,41 +464,99 @@ struct WhatsAppPage: View {
             Button("Cancel", role: .cancel) {}
             Button("Generate QR code") { wa.pair() }
         } message: {
-            Text(
-                "An unofficial client can put your account at risk. After pairing, Dot Connect will sync available text, including groups, and reconnect when the app opens."
-            )
+            Text("An unofficial client can put your account at risk. After pairing, Dot Connect will sync available text, including groups, and reconnect when the app opens.")
         }
         .alert("Delete WhatsApp data from this Mac?", isPresented: $askErase) {
             Button("Cancel", role: .cancel) {}
             Button("Delete from this Mac", role: .destructive) { wa.unlink() }
         } message: {
-            Text(
-                "This removes the local session, key and history. Chats stay on your phone. Also unlink this device in WhatsApp on your phone."
-            )
+            Text("This removes the local session, key and history. Chats stay on your phone. Also unlink this device in WhatsApp on your phone.")
         }
     }
 
-    private func group<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 14, content: content)
-            .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                Color(nsColor: .controlBackgroundColor),
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(
-                    .primary.opacity(0.09), lineWidth: 0.7))
+    @ViewBuilder private var connectionAction: some View {
+        if wa.busy {
+            ProgressView().controlSize(.small).accessibilityLabel(wa.status)
+        } else if wa.removalNeeded {
+            Button("Finish removing…", role: .destructive) { askErase = true }
+        } else if wa.pairing {
+            Button("Cancel") { wa.cancelPairing() }.keyboardShortcut(.cancelAction)
+        } else if wa.linked {
+            if wa.running {
+                Button { wa.pause() } label: { Label("Pause sync", systemImage: "pause.fill") }
+                    .help("Stop syncing and disconnect WhatsApp until you resume.")
+            } else {
+                Button { wa.resume() } label: { Label("Resume sync", systemImage: "play.fill") }
+                    .buttonStyle(Primary())
+            }
+        } else {
+            Button { askPair = true } label: { Label("Link device", systemImage: "qrcode") }
+                .buttonStyle(Primary())
+        }
     }
 
-    private func row(_ symbol: String, _ title: String, _ detail: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 15, weight: .medium)).frame(width: 22, height: 18)
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(.system(size: 13, weight: .medium))
-                Text(detail).font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(
-                    horizontal: false, vertical: true)
-            }
+    private var linkInstructions: some View {
+        HStack(spacing: Paint.sectionGap) {
+            Group {
+                if let qr = wa.qr, let deadline = wa.expiration {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        if context.date < deadline && phase == .active {
+                            Image(decorative: qr, scale: 1).interpolation(.none).resizable()
+                                .frame(width: 204, height: 204).padding(18)
+                                .background(.white, in: RoundedRectangle(cornerRadius: 12))
+                                .accessibilityElement().accessibilityLabel("WhatsApp pairing QR code")
+                        } else {
+                            ProgressView("Waiting for code…")
+                        }
+                    }
+                } else {
+                    ProgressView("Waiting for code…")
+                }
+            }.frame(width: 240, height: 240).privacySensitive()
+
+            VStack(alignment: .leading, spacing: Paint.inset) {
+                Text("On your phone").font(.headline)
+                step(1, "Open WhatsApp settings or the main menu.")
+                step(2, "Choose Linked devices, then Link a device.")
+                step(3, "Scan the code on this Mac.")
+                Text("Keep the code private. Avoid screenshots.")
+                    .font(.callout).foregroundStyle(Paint.muted)
+            }.fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func step(_ number: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "\(number).circle").foregroundStyle(Paint.muted)
+            Text(text)
+        }.accessibilityElement(children: .combine)
+    }
+}
+
+private struct WAConversationAccess: View {
+    @EnvironmentObject private var model: Center
+    @EnvironmentObject private var remote: RemoteCenter
+    @ObservedObject var wa: WhatsAppController
+    @ObservedObject var writer: WAWriter
+
+    private var summary: String {
+        if remote.deviceBusy { return "Updating permissions…" }
+        guard remote.state == "ready" else { return "Start the tunnel to manage sharing." }
+        guard remote.paired else { return "Pair one conversation to share chats." }
+        guard remote.whatsAppAllowed else { return "WhatsApp is private to this Mac." }
+        guard wa.online else { return "Sharing resumes when WhatsApp reconnects." }
+        if remote.writes && writer.enabled && writer.pending != .permission {
+            return "The paired chat can read and send. Require approval for every send."
+        }
+        return "The paired chat can only read synced messages."
+    }
+
+    var body: some View {
+        HStack(spacing: Paint.gap) {
+            InlineRow(icon: "sparkles", title: "ChatGPT access", subtitle: summary)
+            Button("Manage…") { model.page = .setup }
+                .accessibilityLabel("Manage ChatGPT access")
         }
     }
 }
+#endif

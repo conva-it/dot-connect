@@ -14,84 +14,52 @@ struct CredentialsPage: View {
     @State private var confirmation: TunnelCredentialAction?
     @Environment(\.scenePhase) private var phase
 
+    @EnvironmentObject private var model: Center
+    private let tunnels = URL(string: "https://platform.openai.com/settings/organization/tunnels")!
+    private let keys = URL(string: "https://platform.openai.com/settings/organization/api-keys")!
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 22) {
             Panel {
-                HStack {
-                    InlineRow(
-                        icon: "network", color: .indigo, title: "OpenAI tunnel",
-                        subtitle:
-                            "After saving, open ChatGPT in the sidebar to start the tunnel and pair a chat.")
-                    Badge(text: remote.state == "ready" ? "Online" : "Local")
-                }.padding(17)
-                Divider().padding(.leading, 66)
-                HStack {
-                    InlineRow(icon: "key.fill", title: "Mac Keychain", subtitle: storageDetail)
-                    if busy || state == .loading {
-                        ProgressView().controlSize(.small)
-                    } else if state == .unavailable {
-                        Button("Try again") { Task { await refresh() } }
-                    } else if state == .saved && !editing {
-                        Button("Remove…", role: .destructive) { confirmation = .remove }
-                        Button("Replace…") {
-                            reset()
-                            editing = true
-                        }
-                    }
-                }.padding(17)
+                keychain
+                if state == .saved && !editing && !busy {
+                    Divider().padding(.leading, 64)
+                    HStack(spacing: 12) {
+                        InlineRow(
+                            icon: "network", title: "Private tunnel",
+                            subtitle: remote.state == "ready"
+                                ? (remote.paired
+                                    ? "One conversation paired." : "Ready to pair a conversation.")
+                                : "Manage your connection and pairing in ChatGPT.")
+                        Button(remote.state == "ready" && remote.paired ? "Manage" : "Continue setup") {
+                            model.page = .setup
+                        }.buttonStyle(Primary())
+                    }.padding(16)
+                }
             }
 
             if state == .empty || editing {
                 VStack(alignment: .leading, spacing: 10) {
-                    SectionTitle(title: editing ? "New credentials" : "Tunnel credentials")
+                    SectionTitle(title: editing ? "Replace credentials" : "OpenAI Platform")
                     Panel {
-                        VStack(alignment: .leading, spacing: 16) {
-                            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 12) {
-                                GridRow {
-                                    Text("Tunnel ID")
-                                    SecureField("Full tunnel ID", text: $identifier)
-                                        .accessibilityLabel("Tunnel ID")
-                                }
-                                GridRow {
-                                    Text("API key")
-                                    SecureField("Dedicated runtime key", text: $key)
-                                        .accessibilityLabel("Runtime API key")
-                                }
-                            }.textFieldStyle(.roundedBorder).controlSize(.large).privacySensitive()
-
-                            Toggle("I’ve restricted this key to Tunnels → Read and Use.", isOn: $restricted)
-                                .toggleStyle(.checkbox)
-                            Divider()
-                            HStack(spacing: 12) {
-                                Text("Dot Connect checks the format locally. It can’t verify permissions.")
-                                    .font(.callout).foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Spacer()
-                                if editing || !identifier.isEmpty || !key.isEmpty || restricted {
-                                    Button("Cancel") { reset() }
-                                }
-                                Button(editing ? "Replace…" : "Save…") { validate() }
-                                    .buttonStyle(.borderedProminent)
-                                    .disabled(identifier.isEmpty || key.isEmpty || !restricted)
-                            }.controlSize(.large)
-                        }.padding(17)
+                        form
                     }.disabled(busy)
                 }
+            } else if state == .saved {
+                HStack(spacing: 16) {
+                    Text("OpenAI Platform").foregroundStyle(.secondary)
+                    Link("Tunnels ↗", destination: tunnels)
+                    Link("API keys ↗", destination: keys)
+                }.font(.callout).padding(.leading, 3)
             }
 
             if let problem {
-                Label(problem, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                Label {
+                    Text(verbatim: problem)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                }.fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 18) {
-                Text("OpenAI Platform").foregroundStyle(.secondary)
-                Link(destination: URL(string: "https://platform.openai.com/settings/organization/tunnels")!) {
-                    Label("Tunnels", systemImage: "arrow.up.right")
-                }
-                Link(destination: URL(string: "https://platform.openai.com/settings/organization/api-keys")!) {
-                    Label("API keys", systemImage: "arrow.up.right")
-                }
-            }.font(.callout)
         }
         .task { await refresh() }
         .onChange(of: identifier) { _, _ in problem = nil }
@@ -129,11 +97,72 @@ struct CredentialsPage: View {
         }
     }
 
+    private var keychain: some View {
+        HStack(spacing: 12) {
+            InlineRow(icon: "key.fill", title: "Mac Keychain", subtitle: storageDetail)
+            if busy || state == .loading {
+                ProgressView().controlSize(.small)
+                    .accessibilityLabel(busy ? "Updating credentials" : "Checking credentials")
+            } else if state == .unavailable {
+                Button("Try again") { Task { await refresh() } }
+            } else if state == .saved && !editing {
+                Button("Replace…") {
+                    reset()
+                    editing = true
+                }
+                Menu {
+                    Button("Remove credentials…", role: .destructive) { confirmation = .remove }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .accessibilityLabel("More credential actions").help("More credential actions")
+            }
+        }.padding(16)
+    }
+
+    private var form: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Tunnel ID").font(.headline)
+                    Spacer()
+                    Link("Open Tunnels ↗", destination: tunnels).font(.callout)
+                }
+                DotSecretField("Full tunnel ID", text: $identifier)
+                    .accessibilityLabel("Tunnel ID").privacySensitive()
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Runtime API key").font(.headline)
+                    Spacer()
+                    Link("Open API keys ↗", destination: keys).font(.callout)
+                }
+                DotSecretField("Dedicated runtime key", text: $key)
+                    .accessibilityLabel("Runtime API key").privacySensitive()
+            }
+            Toggle("I’ve restricted this key to Tunnels → Read and Use.", isOn: $restricted)
+                .toggleStyle(.checkbox).controlSize(.regular)
+            Divider()
+            HStack(spacing: 12) {
+                Text("Dot Connect checks the format locally. It can’t verify permissions.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                if editing || !identifier.isEmpty || !key.isEmpty || restricted {
+                    Button("Cancel") { reset() }.controlSize(.regular)
+                }
+                Button(editing ? "Replace…" : "Save…") { validate() }
+                    .buttonStyle(Primary())
+                    .disabled(identifier.isEmpty || key.isEmpty || !restricted)
+            }
+        }.textFieldStyle(.roundedBorder).controlSize(.large).padding(16)
+    }
+
     private var storageDetail: String {
         switch state {
         case .loading: return "Checking…"
-        case .empty: return "No credentials saved yet."
-        case .saved: return "Saved on this Mac. Check permissions in OpenAI Platform."
+        case .empty: return "Save a tunnel ID and key on this Mac. The tunnel stays off until you start it."
+        case .saved: return "Tunnel ID and key saved on this Mac. Manage key permissions in OpenAI Platform."
         case .unavailable: return "Unlock Keychain and try again."
         }
     }

@@ -9,6 +9,7 @@ ALLOWED = {".go", ".swift", ".plist", ".mod", ".sum", ".py", ".md", ".yml", ".sh
 SPECIAL = {
     ".gitignore", ".gitattributes", "LICENSE", "Scripts/requirements-build.txt",
     "docs/images/icon.png", "docs/images/home.png", "docs/images/home-dark.png",
+    "docs/images/menu.png", "docs/images/find.png",
 }
 BANNED = [
     rb"/(?:Users|home)/[^/\s]+/", rb"(?i)\bsk-(?:proj-)?[a-z0-9_-]{30,}",

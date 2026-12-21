@@ -14,6 +14,8 @@ bash Scripts/check.sh
 bash Scripts/build.sh
 ```
 
+For a [Dot UI](DotUI/README.md) change, you can run the component checks separately with `swift test --package-path DotUI`.
+
 The first command checks files tracked by Git. The test script exercises the Go workers with the race detector, the Python gateway and the Swift account flows. The build verifies the app signature and runs the embedded fixture check. Both scripts print their output locations.
 
 - For UI changes, use `bash Scripts/check.sh --screens` on a Mac with a graphical session. Inspect the generated light and dark previews before attaching them.

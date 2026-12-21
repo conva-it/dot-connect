@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 · Dot UI
+
+- See which sources the paired conversation can use from Overview and the menu bar.
+- Jump to any page or mailbox with ⌘K and filter email accounts with ⌘F.
+- Set up a tunnel, pair a conversation and test send permissions in separate steps.
+- Review local permissions and ChatGPT sharing for the selected mailbox. Check WhatsApp sync and sending separately.
+- Build the [Dot UI package](DotUI/README.md) with Swift Package Manager. Use Xcode 26 or later for this release. The app still runs on macOS 14 or later.
+
 ## 0.6.0 · Developer preview
 
 First public source release for Apple Silicon Macs.

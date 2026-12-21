@@ -15,7 +15,7 @@ import SwiftUI
         health.preview()
         let center = Center()
         center.loaded = true
-        wa.preview()
+
         center.accounts = [
             MailAccount(
                 name: "Personal", provider: "icloud", email: "personal@example.com",
@@ -50,11 +50,23 @@ import SwiftUI
                 to: root.appendingPathComponent(prefix + ".png"))
             win.close()
         }
-        let size = CGSize(width: 975, height: 684)
+        let size = CGSize(width: 1010, height: 722)
+        let compact = CGSize(width: 910, height: 612)
+        let fixtures = center.accounts
+        center.accounts = []
+        center.page = .accounts
+        try capture(Dashboard(), "Providers", compact)
+        center.page = .setup
+        try capture(Dashboard(), "FirstRun", size)
         center.page = .credentials
         try capture(Dashboard(), "Credentials", size)
         center.page = .overview
+        center.accounts = fixtures
+        wa.preview()
         remote.preview(center.accounts)
+        try capture(
+            DotMenu(delegate: DotDelegate()).background(Paint.canvas), "Menu", CGSize(width: 304, height: 314))
+        try capture(QuickJump().background(Paint.canvas), "Find", CGSize(width: 475, height: 421))
         try capture(Dashboard(), "Home", size)
         try capture(Dashboard(), "HomeDark", size, true)
         center.page = .whatsapp
@@ -68,8 +80,12 @@ import SwiftUI
             CGSize(width: 554, height: min(660, (NSScreen.main?.visibleFrame.height ?? 800) - 96)))
         center.openAccount(center.accounts[0])
         try capture(Dashboard(), "Accounts", size, true)
+        center.openAccount(center.accounts[1])
+        try capture(Dashboard(), "Compact", compact)
         center.page = .access
         try capture(Dashboard(), "Access", size)
+        center.page = .events
+        try capture(Dashboard(), "Activity", size)
         center.page = .settings
         try capture(Dashboard(), "Preferences", size)
     }

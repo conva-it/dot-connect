@@ -21,139 +21,201 @@ struct Editor: View {
         guard let original else { return true }
         return replace || draft.normalized().requiresNewCredentials(comparedTo: original)
     }
+    private enum Field { case name, email, incoming, password, outgoing, smtpLogin, smtpPassword }
+    @FocusState private var focus: Field?
+
+    private var hasSMTP: Bool {
+        draft.allowSend || (original != nil && !draft.smtpHost.isEmpty)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 13) {
-                Tile(symbol: draft.kind.symbol)
+            HStack(spacing: 12) {
+                Tile(symbol: draft.kind.symbol, color: draft.kind == .google ? .red : Paint.blue, size: 40)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(original == nil ? "Add account" : "Edit account").font(.title2.bold())
-                    Text("Save locally, then choose whether to share this account with ChatGPT.")
-                        .foregroundStyle(.secondary)
+                    Text(original == nil ? "Add account" : "Edit account")
+                        .font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    Text(
+                        original == nil
+                            ? "Save on this Mac, then choose whether to share with ChatGPT."
+                            : "After changing this account, reconnect it to ChatGPT."
+                    )
+                    .font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
-            }.padding(.horizontal, 22).padding(.vertical, 17)
+            }.padding(.horizontal, 20).padding(.vertical, 16)
             Divider()
             Form {
-                Section {
-                    Picker(
-                        "Provider",
-                        selection: Binding(
-                            get: { draft.kind },
-                            set: { kind in
-                                kind.configure(&draft)
-                                password = ""
-                                outgoing = ""
-                                customSMTP = false
-                                errorText = ""
-                            })
-                    ) {
-                        ForEach([Provider.icloud, .google, .custom]) { kind in
-                            Text(kind == .custom ? "Other IMAP" : kind.title).tag(kind)
-                        }
-                    }.pickerStyle(.segmented)
-                    TextField("Account name", text: $draft.name, prompt: Text("Work"))
-                    TextField("Email address", text: $draft.email, prompt: Text(verbatim: "name@example.com"))
+                identity
+                incoming
+                outgoingSettings
+                credentials
+            }
+            .formStyle(.grouped).autocorrectionDisabled().disabled(model.busy)
+            .onChange(of: draft.allowSend) { _, value in
+                if value && draft.kind == .icloud && !draft.login.isEmpty && !draft.login.contains("@")
+                    && draft.smtpLogin.isEmpty
+                {
+                    draft.smtpLogin = draft.email
                 }
-                Section {
-                    if draft.kind == .custom {
-                        TextField("IMAP server", text: $draft.imapHost, prompt: Text("imap.example.com"))
-                    } else {
-                        LabeledContent("IMAP server", value: draft.imapHost)
-                    }
-                    TextField("IMAP username", text: $draft.login, prompt: Text("Same as email address"))
-                } header: {
-                    Text("Incoming mail · TLS 993")
-                } footer: {
-                    if draft.kind == .icloud {
-                        Text("For custom domains, use your primary iCloud Mail address as the username.")
-                    } else if draft.kind == .google {
-                        Text("Use an app password. Accounts that require OAuth aren’t supported.")
-                    } else {
-                        Text("Enter your provider’s public server name. All connections use TLS.")
-                    }
+                if !hasSMTP {
+                    outgoing = ""
+                    customSMTP = false
                 }
-                Section {
-                    Toggle("Set up SMTP sending", isOn: $draft.allowSend)
-                    if draft.allowSend {
-                        if draft.kind == .custom {
-                            TextField("SMTP server", text: $draft.smtpHost, prompt: Text("smtp.example.com"))
-                            Picker("Port", selection: $draft.smtpPort) {
-                                Text("465 · TLS").tag(465)
-                                Text("587 · STARTTLS").tag(587)
-                            }
-                        } else {
-                            LabeledContent("SMTP server", value: "\(draft.smtpHost) · \(draft.smtpPort)")
-                        }
-                        TextField(
-                            "SMTP username", text: $draft.smtpLogin, prompt: Text("Same as IMAP username"))
-                    }
-                } header: {
-                    Text("Outgoing mail")
-                } footer: {
-                    Text(
-                        draft.allowSend
-                            ? "Unless you enter a separate password, Dot Connect uses the IMAP password for outgoing mail as well."
-                            : "You can set up sending later. Your provider may still allow the password to send mail."
-                    )
-                }
-                Section {
-                    if let original, !draft.normalized().requiresNewCredentials(comparedTo: original) {
-                        Toggle("Replace credentials", isOn: $replace)
-                    }
-                    if needsPassword {
-                        SecureField("IMAP password", text: $password, prompt: Text("App password"))
-                        if draft.allowSend || (original != nil && !draft.smtpHost.isEmpty) {
-                            Toggle("Use a different SMTP password", isOn: $customSMTP)
-                            if customSMTP { SecureField("SMTP password", text: $outgoing) }
-                        }
-                    }
-                    if draft.kind == .icloud {
-                        Link(
-                            "Manage Apple app-specific passwords",
-                            destination: URL(string: "https://account.apple.com/")!)
-                    } else if draft.kind == .google {
-                        Link(
-                            "Google app password help",
-                            destination: URL(string: "https://support.google.com/accounts/answer/185833?hl=en")!
-                        )
-                    }
-                } header: {
-                    Text("Mac Keychain")
-                } footer: {
-                    Text(
-                        original != nil && needsPassword
-                            ? "If you change the account identity or servers, reenter the credentials to confirm the new destination."
-                            : "Keychain stores your passwords. Saving doesn’t contact the server.")
-                }
-            }.formStyle(.grouped).disabled(model.busy)
-                .onChange(of: draft.allowSend) { _, value in
-                    if value && draft.kind == .icloud && !draft.login.isEmpty && !draft.login.contains("@")
-                        && draft.smtpLogin.isEmpty
-                    {
-                        draft.smtpLogin = draft.email
-                    }
-                }
-            if !errorText.isEmpty {
-                Label(errorText, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true).padding(10)
+            }
+            .onChange(of: replace) { _, value in
+                if !value { clearPasswords() }
+            }
+            .onChange(of: customSMTP) { _, value in
+                if !value { outgoing = "" }
             }
             Divider()
-            HStack {
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Spacer()
-                if model.busy { ProgressView().controlSize(.small) }
-                Button("Save account", action: submit).buttonStyle(.borderedProminent).keyboardShortcut(
-                    .defaultAction)
-            }.disabled(model.busy).padding(.horizontal, 22).padding(.vertical, 15)
-        }.background(Paint.canvas).frame(
-            width: 554, height: min(660, (NSScreen.main?.visibleFrame.height ?? 800) - 96)
-        )
+            footer
+        }
+        .background(Paint.canvas)
+        .frame(width: 554, height: min(660, (NSScreen.main?.visibleFrame.height ?? 800) - 96))
         .interactiveDismissDisabled(model.busy)
-        .onDisappear {
-            password = ""
-            outgoing = ""
+        .onAppear { focus = .name }
+        .onDisappear { clearPasswords() }
+    }
+
+    private var identity: some View {
+        Section {
+            Picker(
+                "Provider",
+                selection: Binding(
+                    get: { draft.kind },
+                    set: { kind in
+                        guard kind != draft.kind else { return }
+                        kind.configure(&draft)
+                        clearPasswords()
+                        errorText = ""
+                    })
+            ) {
+                ForEach([Provider.icloud, .google, .custom]) { kind in
+                    Text(kind == .custom ? "Other IMAP" : kind.title).tag(kind)
+                }
+            }.pickerStyle(.segmented)
+            TextField("Account name", text: $draft.name, prompt: Text("Work")).focused($focus, equals: .name)
+            TextField("Email address", text: $draft.email, prompt: Text(verbatim: "name@example.com"))
+                .focused($focus, equals: .email)
         }
     }
+
+    private var incoming: some View {
+        Section {
+            if draft.kind == .custom {
+                TextField("IMAP server", text: $draft.imapHost, prompt: Text("imap.example.com"))
+                    .focused($focus, equals: .incoming)
+            } else {
+                LabeledContent("IMAP server", value: draft.imapHost)
+            }
+            TextField("IMAP username", text: $draft.login, prompt: Text("Same as email address"))
+        } header: {
+            Text("Incoming mail · TLS 993")
+        } footer: {
+            if draft.kind == .icloud {
+                Text("For custom domains, use your primary iCloud Mail address as the username.")
+            } else if draft.kind == .google {
+                Text("Use an app password. Accounts that require OAuth aren’t supported.")
+            } else {
+                Text("Use your provider’s public server name. All connections use TLS.")
+            }
+        }
+    }
+
+    private var outgoingSettings: some View {
+        Section {
+            Toggle("Set up SMTP sending", isOn: $draft.allowSend).toggleStyle(.switch).controlSize(.small)
+            if draft.allowSend {
+                if draft.kind == .custom {
+                    TextField("SMTP server", text: $draft.smtpHost, prompt: Text("smtp.example.com"))
+                        .focused($focus, equals: .outgoing)
+                    Picker("Port", selection: $draft.smtpPort) {
+                        Text("465 · TLS").tag(465)
+                        Text("587 · STARTTLS").tag(587)
+                    }
+                } else {
+                    LabeledContent("SMTP server", value: "\(draft.smtpHost) · \(draft.smtpPort)")
+                }
+                TextField("SMTP username", text: $draft.smtpLogin, prompt: Text("Same as IMAP username"))
+                    .focused($focus, equals: .smtpLogin)
+            }
+        } header: {
+            Text("Outgoing mail")
+        } footer: {
+            if !draft.allowSend {
+                Text("You can set up sending later. Your provider may still allow the password to send mail.")
+            } else if needsPassword && !customSMTP {
+                Text(
+                    "Dot Connect will use the IMAP password for outgoing mail unless you supply a separate one."
+                )
+            } else {
+                Text("You’ll still need to enable sending separately in Mail permissions for ChatGPT.")
+            }
+        }
+    }
+
+    private var credentials: some View {
+        Section {
+            if let original, !draft.normalized().requiresNewCredentials(comparedTo: original) {
+                Toggle("Replace credentials", isOn: $replace)
+            }
+            if needsPassword {
+                DotSecretField("IMAP password", text: $password, prompt: Text("App password"))
+                    .focused($focus, equals: .password)
+                if hasSMTP {
+                    Toggle("Use a different SMTP password", isOn: $customSMTP)
+                    if customSMTP {
+                        DotSecretField("SMTP password", text: $outgoing).focused($focus, equals: .smtpPassword)
+                    }
+                }
+            }
+            if draft.kind == .icloud {
+                Link(
+                    "Manage Apple app-specific passwords",
+                    destination: URL(string: "https://account.apple.com/")!)
+            } else if draft.kind == .google {
+                Link(
+                    "Google app password help",
+                    destination: URL(string: "https://support.google.com/accounts/answer/185833?hl=en")!)
+            }
+        } header: {
+            Text("Mac Keychain")
+        } footer: {
+            if original != nil && needsPassword {
+                Text(
+                    "If you change the account identity or server, reenter the credentials to confirm the new destination."
+                )
+            }
+        }
+    }
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !errorText.isEmpty {
+                Label(errorText, systemImage: "exclamationmark.triangle.fill")
+                    .symbolRenderingMode(.multicolor).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 10) {
+                Label("Save to Keychain without signing in.", systemImage: "lock")
+                    .font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                if model.busy { ProgressView().controlSize(.small).accessibilityLabel("Saving") }
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save account", action: submit)
+                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+            }
+        }.disabled(model.busy).padding(.horizontal, 20).padding(.vertical, 16)
+    }
+
+    private func clearPasswords() {
+        password = ""
+        outgoing = ""
+        customSMTP = false
+    }
+
     func submit() {
         var cleaned = draft.normalized()
         if !cleaned.allowSend && cleaned.kind == .custom && original?.smtpHost.isEmpty != false {
@@ -161,12 +223,14 @@ struct Editor: View {
             cleaned.smtpLogin = ""
         }
         if cleaned.allowSend && cleaned.kind == .icloud && !cleaned.smtpUser.contains("@") {
+            focus = .smtpLogin
             errorText = "Use your full iCloud address as the SMTP username."
             return
         }
         do {
             try cleaned.validate()
             if needsPassword && customSMTP && !cleaned.smtpHost.isEmpty && outgoing.isEmpty {
+                focus = .smtpPassword
                 errorText = "Enter your separate SMTP password."
                 return
             }
@@ -185,6 +249,16 @@ struct Editor: View {
                     model.openAccount(cleaned)
                 }
             }
-        } catch { errorText = model.message(error) }
+        } catch {
+            errorText = model.message(error)
+            switch error as? AccountStoreError {
+            case .invalidAccount: focus = .name
+            case .invalidIdentity, .duplicate: focus = .email
+            case .invalidPassword: focus = .password
+            case .invalidServer where cleaned.kind == .custom:
+                focus = cleaned.imapHost.isEmpty || !cleaned.allowSend ? .incoming : .outgoing
+            default: break
+            }
+        }
     }
 }

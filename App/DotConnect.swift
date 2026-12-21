@@ -1,47 +1,5 @@
 import SwiftUI
 
-private struct DotMenu: View {
-    @EnvironmentObject private var model: Center
-    @EnvironmentObject private var remote: RemoteCenter
-    @EnvironmentObject private var wa: WhatsAppController
-    @Environment(\.openWindow) private var openWindow
-    let delegate: DotDelegate
-
-    private var connection: String {
-        switch remote.state {
-        case "ready": return remote.paired ? "Connected" : "Ready to pair"
-        case "starting": return "Connecting"
-        case "offline", "failed": return "Offline"
-        default: return remote.saved ? "Paused" : "Set up"
-        }
-    }
-
-    var body: some View {
-        Text("ChatGPT · \(connection)")
-        Text("WhatsApp · \(wa.status)")
-        Text("Connected mailboxes · \(remote.mailRules.count)")
-        Divider()
-        Button("Open Dot Connect", systemImage: "macwindow") { show() }
-        Button("Email accounts", systemImage: Page.accounts.icon) { show(.accounts) }
-        Button("WhatsApp", systemImage: Page.whatsapp.icon) { show(.whatsapp) }
-        Button("ChatGPT", systemImage: Page.setup.icon) { show(.setup) }
-        Divider()
-        Button("Add account…", systemImage: "plus") {
-            if show(.accounts) { model.add() }
-        }.disabled(!model.loaded || model.busy || model.edit != nil)
-        Button("Settings…", systemImage: Page.settings.icon) { show(.settings) }.keyboardShortcut(",")
-        Divider()
-        Button("Quit Dot Connect") { NSApp.terminate(nil) }.keyboardShortcut("q")
-    }
-
-    @discardableResult
-    private func show(_ page: Page? = nil) -> Bool {
-        let canNavigate = delegate.present(openWindow) && model.edit == nil && model.alert == nil
-        if canNavigate, let page { model.page = page }
-        return canNavigate
-    }
-}
-
 @MainActor
 final class DotDelegate: NSObject, NSApplicationDelegate {
     private weak var home: NSWindow?
@@ -202,7 +160,7 @@ final class DotDelegate: NSObject, NSApplicationDelegate {
                     .onChange(of: wa.profileID) { _, _ in remote.deviceChanged() }
                     .background(WindowConfig(delegate: delegate))
             }
-            .defaultSize(width: 975, height: 684).windowToolbarStyle(.unified).windowResizability(
+            .defaultSize(width: 1010, height: 722).windowToolbarStyle(.unified).windowResizability(
                 .contentMinSize
             )
             .onChange(of: showMenu, initial: true) { _, visible in delegate.setMenuVisible(visible) }
@@ -227,7 +185,7 @@ final class DotDelegate: NSObject, NSApplicationDelegate {
                 } else {
                     Image(systemName: "point.3.connected.trianglepath.dotted").accessibilityLabel("Dot Connect")
                 }
-            }
+            }.menuBarExtraStyle(.window)
         }
         func template(_ icon: NSImage) -> NSImage {
             icon.isTemplate = true

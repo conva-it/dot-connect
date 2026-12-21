@@ -36,7 +36,9 @@ enum LocalCheck {
             var bytes = try JSONEncoder().encode(request)
             defer { bytes.resetBytes(in: 0..<bytes.count) }
             guard bytes.count < 65536 else { return nil }
-            guard fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) != -1 else { return nil }
+            guard fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) != -1 else {
+                return nil
+            }
             try p.run()
             let timeout = DispatchWorkItem { if p.isRunning { Darwin.kill(p.processIdentifier, SIGKILL) } }
             DispatchQueue.global().asyncAfter(deadline: .now() + 45, execute: timeout)
@@ -63,7 +65,8 @@ enum LocalCheck {
         guard !checking else { return }
         checking = true
         Task {
-            let result = await Task.detached(priority: .utility) { LocalCheck.run(.init(mode: "check")) }.value
+            let result = await Task.detached(priority: .utility) { LocalCheck.run(.init(mode: "check")) }
+                .value
             if let result, result.sources == 3, result.tools.count == 11, result.lines.isEmpty {
                 report = result
             } else {
@@ -97,97 +100,85 @@ struct ConnectorPage: View {
     @State private var failed = false
     @State private var generation = UUID()
     private var accounts: [MailAccount] { model.accounts.filter { $0.enabled } }
+    private var canSearch: Bool {
+        !busy && !selection.isEmpty && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && query.count <= 120
+    }
+    private var checkDetail: String {
+        if health.checking { return "Testing the local server with sample data…" }
+        if health.failed { return "Check your installation and try again." }
+        if let report = health.report {
+            return "\(report.tools.count) tools checked with \(report.sources) sample sources."
+        }
+        return "Run the check with sample data. No credentials required."
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "ChatGPT")
+        VStack(alignment: .leading, spacing: 22) {
             Panel {
-                HStack {
-                    InlineRow(
-                        icon: "sparkles", color: .indigo, title: "Dot Connect",
-                        subtitle: "Manage the private tunnel and choose what the paired chat can access.")
-                    Button("Manage") { model.page = .setup }
-                }.padding(17)
-            }.padding(.bottom, 12)
-            SectionTitle(title: "Local diagnostics")
-            Panel {
-                HStack {
-                    InlineRow(
-                        icon: Page.connector.icon, title: "Built-in MCP server",
-                        subtitle: health.failed
-                            ? "The check failed. Verify your installation."
-                            : "Dot Connect runs a startup check with three sample sources.")
-                    if health.checking { ProgressView().controlSize(.small) }
-                    Button("Run again") { health.check() }.disabled(busy || health.checking)
-                }.padding(17)
-                if let report = health.report {
-                    Divider().padding(.leading, 66)
-                    DisclosureGroup {
+                HStack(spacing: 12) {
+                    InlineRow(icon: Page.connector.icon, title: "Built-in MCP server", subtitle: checkDetail)
+                    if health.checking {
+                        ProgressView().controlSize(.small).accessibilityLabel("Checking local server")
+                    } else if health.report != nil || health.failed {
+                        Badge(
+                            text: health.failed ? "Failed" : "Passed",
+                            color: health.failed ? .red : Paint.active)
+                    }
+                    Button(health.report == nil ? "Run check" : "Run again") { health.check() }
+                        .disabled(busy || health.checking)
+                }.padding(16)
+                if let report = health.report, !health.checking {
+                    Divider().padding(.leading, 64)
+                    DisclosureGroup("Local tools") {
                         LazyVGrid(
                             columns: [GridItem(.adaptive(minimum: 190), alignment: .leading)],
                             alignment: .leading, spacing: 8
                         ) {
-                            ForEach(report.tools, id: \.self) {
-                                Text($0).font(.system(.caption, design: .monospaced))
+                            ForEach(report.tools, id: \.self) { tool in
+                                Text(verbatim: tool).font(.system(.callout, design: .monospaced))
+                                    .textSelection(.enabled)
                             }
                         }.padding(.top, 12)
-                    } label: {
-                        Label("\(report.tools.count) tools checked", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(Paint.active)
-                    }.padding(17)
+                    }.padding(.leading, 48).padding(16)
                 }
             }
-        }
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "Search on this Mac")
-            Panel {
-                if accounts.isEmpty && !wa.online {
-                    HStack {
-                        InlineRow(
-                            icon: "magnifyingglass", title: "No active sources",
-                            subtitle: "Add a mailbox or link WhatsApp to try a search.")
-                        Button("Email…") { model.page = .accounts }
-                        Button("WhatsApp…") { model.page = .whatsapp }
-                    }.padding(17)
-                } else {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Picker("Source", selection: $selection) {
-                            Text("Choose…").tag("")
-                            ForEach(accounts) { a in Text(a.name).tag(a.id.uuidString) }
-                            if wa.online { Text("WhatsApp").tag("whatsapp") }
+
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle(title: "Search on this Mac")
+                Panel {
+                    if accounts.isEmpty && !wa.online {
+                        HStack(spacing: 12) {
+                            InlineRow(
+                                icon: "magnifyingglass", title: "No active sources",
+                                subtitle: "Add a mailbox or link WhatsApp to try a search.")
+                            Button("Email…") { model.page = .accounts }
+                            Button("WhatsApp…") { model.page = .whatsapp }
+                        }.padding(16)
+                    } else {
+                        searchForm
+                        if let result {
+                            Divider()
+                            searchResults(result).padding(16).privacySensitive()
+                        } else if failed {
+                            Divider()
+                            Label {
+                                Text("Check your access to this source and try again.")
+                            } icon: {
+                                Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                            }.padding(16)
                         }
-                        HStack {
-                            TextField(
-                                selection == "whatsapp" ? "Chat, sender or message" : "Subject in Inbox",
-                                text: $query
-                            ).textFieldStyle(.roundedBorder)
-                            Button("Search") { search() }
-                                .disabled(
-                                    selection.isEmpty
-                                        || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                        || query.count > 120)
-                        }
-                        Text("Read-only preview of up to 10 results.").font(.caption).foregroundStyle(
-                            .secondary)
-                    }.padding(17).disabled(busy)
-                    if let result {
-                        Divider()
-                        VStack(alignment: .leading, spacing: 8) {
-                            if result.lines.isEmpty { Text("No matches on the first page.") }
-                            ForEach(result.lines.indices, id: \.self) { i in
-                                Text(verbatim: result.lines[i]).lineLimit(3)
-                            }
-                            if result.more {
-                                Text("There may be more results. Narrow your search.").foregroundStyle(
-                                    .secondary)
-                            }
-                        }.padding(17).privacySensitive()
                     }
                 }
             }
-            if failed {
-                Label(
-                    "Check your access to this source and try again.", systemImage: "exclamationmark.triangle"
-                ).foregroundStyle(.orange)
+
+            Panel {
+                HStack(spacing: 12) {
+                    InlineRow(
+                        icon: "network", title: "ChatGPT connection",
+                        subtitle: "Review the tunnel, paired conversation and sharing permissions.")
+                    Button("Manage") { model.page = .setup }
+                }.padding(16)
             }
         }
         .onChange(of: selection) { _, _ in
@@ -195,12 +186,64 @@ struct ConnectorPage: View {
             query = ""
             failed = false
         }
-        .onChange(of: query) { _, _ in result = nil }
+        .onChange(of: query) { _, _ in
+            result = nil
+            failed = false
+        }
         .onChange(of: wa.online) { _, _ in reset() }
         .onChange(of: model.accounts) { _, _ in reset() }
         .onChange(of: phase) { _, value in if value != .active { reset() } }
         .onDisappear { reset() }
     }
+
+    private var searchForm: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Picker("Source", selection: $selection) {
+                    Text("Choose source").tag("")
+                    ForEach(accounts) { account in
+                        Text(verbatim: account.name).tag(account.id.uuidString)
+                    }
+                    if wa.online { Text("WhatsApp").tag("whatsapp") }
+                }.labelsHidden().frame(width: 156).privacySensitive()
+                TextField(
+                    selection.isEmpty
+                        ? "Search" : selection == "whatsapp" ? "Chat, sender or message" : "Subject in Inbox",
+                    text: $query
+                ).textFieldStyle(.roundedBorder).privacySensitive()
+                    .onSubmit { search() }.disabled(selection.isEmpty)
+                if busy {
+                    ProgressView().controlSize(.small).accessibilityLabel("Searching")
+                }
+                Button("Search") { search() }.buttonStyle(Primary()).disabled(!canSearch)
+            }.controlSize(.large).disabled(busy)
+            if query.count > 120 {
+                Label("Keep your search to 120 characters or fewer.", systemImage: "exclamationmark.circle")
+                    .font(.callout).foregroundStyle(.red)
+            } else {
+                Text("Read-only preview of up to 10 results. Nothing is sent to ChatGPT.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }.padding(16)
+    }
+
+    private func searchResults(_ response: LocalResult) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if response.lines.isEmpty {
+                Label("No matches on the first page.", systemImage: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(response.lines.indices, id: \.self) { index in
+                if index > 0 { Divider() }
+                Text(verbatim: response.lines[index]).lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if response.more {
+                Text("Narrow your search to see other matches.").font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private func reset() {
         generation = UUID()
         selection = ""
@@ -210,7 +253,7 @@ struct ConnectorPage: View {
         failed = false
     }
     private func search() {
-        guard !busy else { return }
+        guard canSearch else { return }
         let token = UUID()
         generation = token
         busy = true
@@ -239,7 +282,8 @@ struct ConnectorPage: View {
                 guard generation == token else { return }
                 failed = response == nil
                 result = response
-                model.record(failed ? "Local MCP check failed" : "Local search completed", Page.connector.icon)
+                model.record(
+                    failed ? "Local MCP check failed" : "Local search completed", Page.connector.icon)
             } catch { if generation == token { failed = true } }
         }
     }

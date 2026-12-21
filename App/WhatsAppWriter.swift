@@ -473,55 +473,59 @@ extension WAWriter {
     }
 }
 
+#if !WHATSAPP_TESTS
 struct WAWriteSettings: View {
+    @EnvironmentObject private var remote: RemoteCenter
     @ObservedObject var wa: WhatsAppController
     @ObservedObject var writer: WAWriter
 
+    private var detail: String {
+        if !wa.online { return "Reconnect WhatsApp to change this permission." }
+        if remote.writes && remote.whatsAppAllowed && !writer.enabled {
+            return "Turning this on also restores sending from the paired ChatGPT conversation."
+        }
+        return "Send text to existing one-to-one chats with a verified number. ChatGPT also needs its own permission."
+    }
+
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "paperplane").font(.system(size: 15, weight: .medium))
-                .frame(width: 22, height: 18).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Send messages").font(.system(size: 13, weight: .medium))
-                Text(
-                    "Text only in existing one-to-one chats with a verifiable number. Review each message before sending."
-                )
-                .font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(
-                    horizontal: false, vertical: true)
-                if let notice = writer.notice {
-                    Text(notice).font(.callout).fixedSize(horizontal: false, vertical: true)
-                }
-                if writer.enabled {
-                    if writer.pending == .confirm {
-                        HStack {
-                            ProgressView().controlSize(.small)
-                            Text("Sending…")
-                        }
-                    } else if writer.remoteBusy {
-                        HStack {
-                            Text("Request from ChatGPT").font(.callout)
-                            Button("Cancel") { wa.remoteCancel() }.disabled(writer.pending == .cancel)
-                        }
-                    } else {
-                        Button("Write a message…") { writer.begin() }
-                            .disabled(!writer.idle || !wa.online).padding(.top, 3)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: Paint.gap) {
+                InlineRow(icon: "paperplane", title: "Allow sending", subtitle: detail)
+                if !wa.online {
+                    Text("Unavailable").font(.callout).foregroundStyle(Paint.muted).fixedSize()
+                } else {
+                    if writer.pending == .permission {
+                        ProgressView().controlSize(.small).accessibilityLabel("Updating permission")
                     }
-                }
-            }
-            Spacer(minLength: 12)
-            if wa.linked && !wa.online {
-                Text("Unavailable").font(.callout).foregroundStyle(.secondary).fixedSize()
-                    .help("Reconnect to change this permission")
-            } else {
-                Toggle("Send messages", isOn: Binding(get: { writer.enabled }, set: { writer.setAllowed($0) }))
+                    Toggle(
+                        "Allow sending", isOn: Binding(get: { writer.enabled }, set: writer.setAllowed)
+                    )
                     .labelsHidden().toggleStyle(.switch).controlSize(.small)
                     .disabled(
                         !wa.online || (!writer.idle && !(writer.remoteBusy && writer.enabled)) || writer.editing
                     )
-                    .help(
-                        wa.online
-                            ? "Change sending permission for this device"
-                            : "Link WhatsApp to change this permission")
+                    .help(detail)
+                }
+            }
+
+            if let notice = writer.notice {
+                Text(verbatim: notice).font(.callout)
+                    .fixedSize(horizontal: false, vertical: true).padding(.leading, 48)
+            }
+            if writer.enabled {
+                HStack(spacing: 10) {
+                    if writer.pending == .confirm {
+                        ProgressView().controlSize(.small)
+                        Text("Sending…").font(.callout)
+                    } else if writer.remoteBusy {
+                        Text("Request from ChatGPT").font(.callout)
+                        Button("Cancel request") { wa.remoteCancel() }.disabled(writer.pending == .cancel)
+                    } else {
+                        Button { writer.begin() } label: {
+                            Label("Write a message…", systemImage: "square.and.pencil")
+                        }.disabled(!writer.idle || !wa.online)
+                    }
+                }.padding(.leading, 48)
             }
         }
         .sheet(isPresented: Binding(get: { writer.editing }, set: { if !$0 { writer.cancel() } })) {
@@ -533,16 +537,26 @@ struct WAWriteSettings: View {
 private struct WAComposeSheet: View {
     @ObservedObject var writer: WAWriter
     @Environment(\.scenePhase) private var phase
+    @FocusState private var focus: Field?
+    @State private var changeRecipient = false
+    private enum Field { case recipient, message }
+
+    private var title: String {
+        if writer.preview != nil { return "Review message" }
+        return writer.selected == nil ? "Choose a chat" : "New message"
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text(writer.preview == nil ? "New message" : "Confirm send").font(.title2.weight(.semibold))
+        VStack(alignment: .leading, spacing: Paint.inset) {
+            HStack(spacing: Paint.gap) {
+                Tile(symbol: "bubble.left.and.bubble.right.fill", color: Paint.active)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("WhatsApp").font(.callout).foregroundStyle(Paint.muted)
+                    Text(title).font(.title2.weight(.semibold))
+                }
                 Spacer()
-                if !writer.idle { ProgressView().controlSize(.small) }
-                Text("WhatsApp").font(.callout).foregroundStyle(.secondary)
+                if !writer.idle { ProgressView().controlSize(.small).accessibilityLabel("Working") }
             }
-            Divider()
             if let preview = writer.preview {
                 review(preview)
             } else {
@@ -553,120 +567,163 @@ private struct WAComposeSheet: View {
                     Spacer()
                     if writer.selected != nil {
                         Button("Review message") { writer.prepare() }
-                            .disabled(!writer.idle || !writer.validText)
+                            .buttonStyle(Primary()).disabled(!writer.idle || !writer.validText)
                     }
                 }
             }
         }
-        .controlSize(.large).padding(24).frame(width: 500)
+        .padding(24).frame(width: 520).background(Paint.canvas)
         .privacySensitive()
         .onDisappear { writer.cancel() }
         .onChange(of: phase) { _, state in if state != .active && writer.preview != nil { writer.cancel() } }
+        .alert("Discard this message?", isPresented: $changeRecipient) {
+            Button("Keep writing", role: .cancel) {}
+            Button("Discard and change chat", role: .destructive) { writer.changeRecipient() }
+        } message: {
+            Text("Changing the recipient clears the current draft.")
+        }
     }
 
     private var cancelButton: some View {
-        Button("Cancel", role: .cancel) { writer.cancel() }.keyboardShortcut(.cancelAction)
+        Button("Cancel", role: .cancel) { writer.cancel() }
+            .keyboardShortcut(.cancelAction).controlSize(.large)
     }
 
     private func identity(_ contact: WAContact) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(verbatim: contact.phone).monospacedDigit().fontWeight(.semibold)
-                .environment(\.layoutDirection, .leftToRight).fixedSize()
-            if !contact.name.isEmpty {
-                Text(verbatim: contact.name).font(.callout).lineLimit(1).foregroundStyle(.secondary)
+        HStack(spacing: Paint.gap) {
+            Image(systemName: "person.crop.circle.fill")
+                .font(.system(size: 28)).foregroundStyle(Paint.muted)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: contact.phone).monospacedDigit().fontWeight(.semibold)
+                    .environment(\.layoutDirection, .leftToRight).fixedSize()
+                if !contact.name.isEmpty {
+                    Text(verbatim: contact.name).font(.callout).lineLimit(1).foregroundStyle(Paint.muted)
+                }
             }
         }
     }
 
     private var search: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
+        VStack(alignment: .leading, spacing: Paint.gap) {
+            HStack(spacing: 10) {
                 TextField("Name or phone number", text: $writer.query)
                     .textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                    .focused($focus, equals: .recipient).onAppear { focus = .recipient }
                     .onSubmit { writer.search() }.disabled(!writer.idle)
-                Button("Search") { writer.search() }.disabled(!writer.idle || !writer.validQuery)
-            }
-            if !writer.validQuery {
-                Text("Use a shorter search without control characters.").foregroundStyle(.secondary)
-            } else {
-                Text("Search chats on this Mac or leave the field blank for recent chats.")
-                    .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
-            }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if let matches = writer.contacts {
-                        if matches.isEmpty {
-                            Text("No individual chats available.").foregroundStyle(.secondary).padding(
-                                .vertical)
-                        }
-                        ForEach(matches) { contact in
-                            Button {
-                                writer.choose(contact.handle)
-                            } label: {
-                                HStack {
-                                    identity(contact)
-                                    Spacer()
-                                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                Button(writer.query.isEmpty ? "Show recent" : "Search") { writer.search() }
+                    .disabled(!writer.idle || !writer.validQuery)
+            }.controlSize(.large)
+
+            Panel {
+                if !writer.validQuery {
+                    placeholder("Shorten the search", "Use up to 80 bytes without control characters.")
+                } else if writer.pending == .contacts {
+                    ProgressView("Searching chats…").frame(maxWidth: .infinity, minHeight: 224)
+                } else if let matches = writer.contacts {
+                    if matches.isEmpty {
+                        placeholder("No matching chats", "Try another name or an existing phone number.")
+                    } else {
+                        ScrollView {
+                            VStack(spacing: 0) {
+                                ForEach(matches) { contact in
+                                    if contact.id != matches.first?.id { Divider().padding(.leading, 56) }
+                                    Button { writer.choose(contact.handle) } label: {
+                                        HStack {
+                                            identity(contact)
+                                            Spacer()
+                                            Image(systemName: "chevron.right").font(.caption.bold())
+                                                .foregroundStyle(Paint.muted)
+                                        }
+                                        .padding(.horizontal, 16).frame(minHeight: 56).contentShape(Rectangle())
+                                    }.buttonStyle(.plain)
                                 }
-                                .padding(.vertical, 9).contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                            Divider()
-                        }
+                            }
+                        }.frame(height: 224)
                     }
-                }.frame(maxWidth: .infinity, alignment: .leading)
-            }.frame(height: 215)
+                } else {
+                    placeholder("Find a recipient", "Search individual chats on this Mac or show recent chats.")
+                }
+            }
         }
     }
 
+    private func placeholder(_ heading: String, _ detail: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(Paint.muted)
+                .padding(.bottom, 4)
+            Text(heading).font(.headline)
+            Text(detail).font(.callout).foregroundStyle(Paint.muted).multilineTextAlignment(.center)
+        }.padding(.horizontal, 32).frame(maxWidth: .infinity, minHeight: 224)
+    }
+
     private func draft(_ contact: WAContact) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                identity(contact)
-                Spacer()
-                Button("Change") { writer.changeRecipient() }.disabled(!writer.idle)
+        VStack(alignment: .leading, spacing: Paint.gap) {
+            Panel {
+                HStack {
+                    identity(contact)
+                    Spacer()
+                    Button("Change…") {
+                        if writer.text.isEmpty { writer.changeRecipient() } else { changeRecipient = true }
+                    }.disabled(!writer.idle)
+                }.padding(Paint.inset)
             }
-            Text("Message").font(.headline)
+
+            SectionTitle(title: "Message")
             TextEditor(text: $writer.text).font(.body).autocorrectionDisabled()
-                .scrollContentBackground(.hidden).padding(8).frame(height: 152)
-                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.13)))
+                .accessibilityLabel("WhatsApp message")
+                .focused($focus, equals: .message).onAppear { focus = .message }
+                .scrollContentBackground(.hidden).padding(10).frame(height: 144)
+                .background(Paint.panel, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .strokeBorder(focus == .message ? Color.accentColor : Paint.edge,
+                                      lineWidth: focus == .message ? 2 : 1)
+                )
                 .disabled(!writer.idle)
             HStack {
                 if !writer.text.isEmpty && !writer.validText {
-                    Text("Enter a shorter message without unsupported characters.")
+                    Text(writer.text.utf8.count > 1500 ? "Shorten your message." : "Use visible text without unsupported characters.")
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
-                Text("\(writer.text.utf8.count) / 1500 bytes").monospacedDigit().fixedSize()
-            }.font(.caption).foregroundStyle(.secondary)
+                Text("\(writer.text.utf8.count) / 1,500 bytes").monospacedDigit().fixedSize()
+            }.font(.callout).foregroundStyle(Paint.muted)
         }
     }
 
     private func review(_ preview: WAPreview) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Recipient number").font(.callout).foregroundStyle(.secondary)
-            identity(preview.contact)
-            ScrollView {
-                Text(verbatim: preview.text).font(.body)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
+            Panel {
+                identity(preview.contact).padding(Paint.inset)
+                Divider()
+                ScrollView {
+                    Text(verbatim: preview.text).font(.body)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(height: 160).padding(Paint.inset)
             }
-            .frame(height: 175).padding(12)
-            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
-            Text("Check the number even if you recognize the name.").foregroundStyle(.secondary).font(.callout)
+            Label("Check the number even if you recognize the name.", systemImage: "person.crop.circle.badge.checkmark")
+                .font(.callout)
             Divider()
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                HStack {
-                    // Kept away from the previous “Review message” target, with no Return shortcut.
+                HStack(spacing: Paint.gap) {
+                    // Keep the final action away from Review, with no Return shortcut.
                     Button {
                         writer.confirm(preview)
                     } label: {
                         Label("Confirm and send", systemImage: "paperplane")
-                    }.disabled(context.date >= preview.deadline || phase != .active)
+                    }.buttonStyle(Primary()).disabled(context.date >= preview.deadline || phase != .active)
                     Spacer()
-                    Text(preview.deadline, style: .timer).monospacedDigit().foregroundStyle(.secondary)
+                    HStack(spacing: 4) {
+                        Text("Expires in")
+                        Text(preview.deadline, style: .timer).monospacedDigit()
+                    }.foregroundStyle(Paint.muted).font(.callout).accessibilityElement(children: .combine)
                     cancelButton
                 }
             }
         }
     }
 }
+#endif

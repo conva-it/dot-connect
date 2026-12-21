@@ -5,7 +5,7 @@ enum Page: String, CaseIterable, Identifiable {
     case credentials = "Tunnel key"
     case whatsapp = "WhatsApp"
     case connector = "Diagnostics"
-    case overview = "Home"
+    case overview = "Overview"
     case accounts = "Email accounts"
     case access = "Mail permissions"
     case events = "Activity"
@@ -13,10 +13,10 @@ enum Page: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var icon: String {
         switch self {
-        case .setup: return "sparkles"
+        case .setup: return "bubble.left.and.text.bubble.right"
         case .credentials: return "key.horizontal"
         case .whatsapp: return "bubble.left.and.bubble.right"
-        case .connector: return "point.3.connected.trianglepath.dotted"
+        case .connector: return "stethoscope"
         case .overview: return "square.grid.2x2"
         case .accounts: return "envelope"
         case .access: return "lock.shield"
@@ -84,4 +84,25 @@ struct Entry: Identifiable {
     var time = Date()
     var icon: String
     var title: String
+}
+
+struct JumpDestination: Identifiable {
+    let page: Page
+    var item: MailAccount?
+    var id: String { item?.id.uuidString ?? page.rawValue }
+    var title: String { item?.name ?? page.rawValue }
+    var icon: String { item?.kind.symbol ?? page.icon }
+    var category: String { item?.kind.title ?? "Page" }
+
+    static func matches(_ query: String, accounts: [MailAccount]) -> [Self] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pages: [Page] = [
+            .overview, .accounts, .whatsapp, .setup, .access, .credentials, .connector, .events, .settings,
+        ]
+        let options = pages.map { Self(page: $0) } + accounts.map { Self(page: .accounts, item: $0) }
+        return options.filter {
+            term.isEmpty || $0.title.localizedCaseInsensitiveContains(term)
+                || $0.category.localizedCaseInsensitiveContains(term)
+        }
+    }
 }

@@ -36,6 +36,7 @@ A send uses a short-lived preview. The gateway checks the submitted fields again
 
 | Path | Responsibility |
 | --- | --- |
+| [Dot UI](../DotUI/README.md) | Local Swift package for presentation, adaptive colors and interaction styles |
 | [App](../App) and [Storage](../Storage) | Menu bar, account settings, Keychain, pairing and worker supervision |
 | [Gateway](../Gateway) | MCP schemas, authorization, remote mail sessions, chat queries and tunnel lifecycle |
 | [Engine](../Engine) | Native mail verification helper and attachment text extraction |

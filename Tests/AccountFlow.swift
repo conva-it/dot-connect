@@ -30,6 +30,13 @@ private final class FakeVault: CredentialVault {
         let reloaded = Center(store: repo)
         reloaded.reload()
         precondition(reloaded.accounts == model.accounts && memory.values.count == 3)
+        let options = JumpDestination.matches("", accounts: model.accounts)
+        precondition(Set(options.map(\.id)).count == Page.allCases.count + 3)
+        let found = JumpDestination.matches("  gMaIL ", accounts: model.accounts)
+        precondition(found.count == 1 && found.first?.item?.id == model.accounts[1].id)
+        precondition(JumpDestination.matches("@example.org", accounts: model.accounts).isEmpty)
+        precondition(JumpDestination.matches("permission", accounts: []).first?.page == .access)
+        print("Quick find: all pages, selected account, hidden addresses and partial matches passed")
         var a = reloaded.accounts[1]
         precondition(a.kind == .google && !a.allowSend && !a.allowAttachments)
         model.openAccount(a)
