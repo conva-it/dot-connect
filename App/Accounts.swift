@@ -347,7 +347,7 @@ struct Preferences: View {
     @AppStorage("maskAddresses") private var mask = true
     @AppStorage("showMenuIcon") private var menu = true
     private var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.7.0"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Development"
     }
 
     var body: some View {
@@ -388,6 +388,9 @@ struct Preferences: View {
                 }.padding(16)
             }
         }
+        #if PUBLIC_UPDATES
+            UpdatePreferences()
+        #endif
         HStack(spacing: 12) {
             Mark(size: 48).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {

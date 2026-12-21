@@ -21,7 +21,7 @@ Dot Connect is a menu bar app for Apple Silicon Macs. Pair one ChatGPT conversat
 
 For example, you can ask *“Find the delivery date in my Studio mailbox and check whether it changed in the project group chat.”* You can then draft a reply, review the recipient and text, and approve it in ChatGPT.
 
-**Developer preview · 0.7.0** — Build from source on macOS 14 or later. Remote access requires a ChatGPT workspace with custom MCP and [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) support. Check availability before configuring accounts.
+**Apple Silicon · macOS 14 or later**. Check [Releases](https://github.com/conva-it/dot-connect/releases) for available downloads. Source previews require a local build. Remote access requires a ChatGPT workspace with custom MCP and [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) support. Check availability before configuring accounts.
 
 ## Try it locally
 
@@ -34,9 +34,15 @@ bash Scripts/check.sh
 bash Scripts/build.sh
 ```
 
-The scripts fetch build dependencies, run synthetic checks and print the path to the locally signed app. Move **Dot Connect.app** to Applications before turning on launch at login. There is no notarized download in this preview.
+The scripts fetch build dependencies, run synthetic checks and print the path to the locally signed app. Move **Dot Connect.app** to Applications before turning on launch at login. Local builds leave automatic updates off.
 
 The first run checks the embedded MCP server with two fictional mailboxes and one sample chat. You can try it without credentials. When you want to connect a real account, follow the [setup guide](docs/setup.md).
+
+## Installing a binary release
+
+When a stable release includes a DMG, open it and drag **Dot Connect** into **Applications**. Eject the image and launch the app from Applications. Source previews up to 0.7.0 need this first installation by hand.
+
+Official DMG builds check GitHub for updates. **Settings → Updates** controls background checks and automatic installation. You can also choose **Dot Connect → Check for Updates…**. See [how releases are signed and verified](docs/releasing.md).
 
 ## Finding your way around
 

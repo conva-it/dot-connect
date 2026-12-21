@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Install the distribution build by dragging Dot Connect into Applications.
+- Check for updates from the app menu. Control automatic checks and installation separately in Settings.
+- Verify signed Sparkle feeds and disk images. Keep local builds independent of the release channel.
+
 ## 0.7.0 · Dot UI
 
 - See which sources the paired conversation can use from Overview and the menu bar.

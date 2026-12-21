@@ -7,7 +7,7 @@ from pathlib import Path
 
 ALLOWED = {".go", ".swift", ".plist", ".mod", ".sum", ".py", ".md", ".yml", ".sh"}
 SPECIAL = {
-    ".gitignore", ".gitattributes", "LICENSE", "Scripts/requirements-build.txt",
+    ".gitignore", ".gitattributes", "LICENSE", "Scripts/requirements-build.txt", "Scripts/requirements-media.txt",
     "docs/images/icon.png", "docs/images/home.png", "docs/images/home-dark.png",
     "docs/images/menu.png", "docs/images/find.png",
 }

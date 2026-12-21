@@ -13,6 +13,10 @@ Dot Connect has no Convallaria relay or hosted account database. The Mac talks t
 
 Account metadata is readable by the local user. File permissions and Keychain protection do not protect an unlocked session from other software running as that user. Keep the data directory out of shared folders and repositories. Treat backups as sensitive.
 
+## Software updates
+
+Official distribution builds use Sparkle to request a signed feed and disk images from GitHub Releases. GitHub and its download hosts receive ordinary connection data such as the IP address and user agent. System profiling is disabled. Mail, chat content, credentials and account settings are excluded from update requests. Turn off automatic checks in **Settings → Updates** to check manually. Standard builds from source omit Sparkle.
+
 ## ChatGPT
 
 Search terms and requested results pass through OpenAI's tunnel. Depending on the tool this can include names, addresses, phone numbers, message text, attachments, filenames and draft contents. Your workspace's data settings apply to information sent to ChatGPT. Revoking local access cannot recall data already returned.

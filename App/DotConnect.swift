@@ -129,6 +129,12 @@ final class DotDelegate: NSObject, NSApplicationDelegate {
         @StateObject private var model = Center()
         @AppStorage("showMenuIcon") private var showMenu = true
         init() {
+            #if PUBLIC_UPDATES
+                if Array(CommandLine.arguments.dropFirst()) == ["--check-updater"] {
+                    Updates.verifyConfiguration()
+                    exit(0)
+                }
+            #endif
             // Offline release check. Exits before creating windows or opening the user's vault.
             if Array(CommandLine.arguments.dropFirst()) == ["--check-local-mcp"] {
                 guard let report = LocalCheck.run(.init(mode: "check")), report.sources == 3,
@@ -146,6 +152,9 @@ final class DotDelegate: NSObject, NSApplicationDelegate {
                         model.start()
                         if !started {
                             started = true
+                            #if PUBLIC_UPDATES
+                                _ = Updates.shared
+                            #endif
                             // A closed window no longer receives SwiftUI's termination notifications.
                             delegate.shutdown = { [remote, wa] in
                                 remote.shutdown()
@@ -165,6 +174,9 @@ final class DotDelegate: NSObject, NSApplicationDelegate {
             )
             .onChange(of: showMenu, initial: true) { _, visible in delegate.setMenuVisible(visible) }
             .commands {
+                #if PUBLIC_UPDATES
+                    CommandGroup(after: .appInfo) { CheckForUpdates() }
+                #endif
                 CommandGroup(replacing: .newItem) {
                     Button("Add account…") {
                         if delegate.present(openWindow) { model.add() }

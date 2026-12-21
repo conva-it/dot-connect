@@ -50,3 +50,5 @@ jobs:
         run: bash Scripts/check.sh
       - name: Build and verify the app
         run: bash Scripts/build.sh
+      - name: Mount and check a local disk image with Sparkle
+        run: bash Scripts/release.sh ci
