@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.png binary
+*.icns binary
+Scripts/requirements-build.txt linguist-generated=true
+WhatsApp/go.sum linguist-generated=true

@@ -1,0 +1,24 @@
+name: Bug report
+description: Describe a reproducible problem with Dot Connect.
+body:
+  - type: markdown
+    attributes:
+      value: This report is public. Use fictional data only. Do not paste logs, QR codes, addresses or screenshots of live accounts.
+  - type: input
+    id: version
+    attributes:
+      label: Dot Connect version or commit and macOS version
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce with fictional data
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What happened and what did you expect?
+    validations:
+      required: true

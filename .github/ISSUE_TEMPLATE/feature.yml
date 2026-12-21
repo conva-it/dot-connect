@@ -1,0 +1,15 @@
+name: Feature request
+description: Suggest a workflow or integration.
+body:
+  - type: textarea
+    id: workflow
+    attributes:
+      label: What would you like to do?
+      description: Describe the task using fictional examples.
+    validations:
+      required: true
+  - type: textarea
+    id: access
+    attributes:
+      label: Which account permissions would it need?
+      description: Consider the smallest amount of data the feature needs.
