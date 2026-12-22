@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.1
+
+- Publish the first signed and notarized Apple Silicon installer with a signed Sparkle update feed.
+- Update the WhatsApp helper to golang.org/x/net v0.64.0 for [GO-2026-7051](https://pkg.go.dev/vuln/GO-2026-7051) and [GO-2026-7052](https://pkg.go.dev/vuln/GO-2026-7052).
+- Check both Go modules against the Go vulnerability database in CI.
+
 ## 0.9.0
 
 - Open Quick start on new installations and return to it from Settings.

@@ -46,6 +46,12 @@ jobs:
         with:
           version: "0.9.27"
           enable-cache: false
+      - name: Check Go dependencies against published advisories
+        run: |
+          GOBIN="$RUNNER_TEMP" go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          for module in Engine WhatsApp; do
+            (cd "$module" && "$RUNNER_TEMP/govulncheck" ./...)
+          done
       - name: Test with synthetic accounts
         run: bash Scripts/check.sh
       - name: Build and verify the app

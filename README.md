@@ -5,6 +5,7 @@
 <h1 align="center">Dot Connect</h1>
 <p align="center">Email and WhatsApp in one ChatGPT conversation, with access managed on your Mac.</p>
 <p align="center">
+  <strong><a href="https://github.com/conva-it/dot-connect/releases/download/v0.9.1/Dot-Connect-0.9.1-arm64.dmg">Download for Mac</a></strong> ·
   <a href="docs/setup.md">Setup</a> ·
   <a href="docs/privacy.md">Privacy</a> ·
   <a href="docs/architecture.md">Architecture</a> ·
@@ -21,7 +22,7 @@ Dot Connect is a menu bar app for Apple Silicon Macs. Pair one ChatGPT conversat
 
 For example, you can ask *“Find the delivery date in my Studio mailbox and check whether it changed in the project group chat.”* You can then draft a reply, review the recipient and text, and approve it in ChatGPT.
 
-**Apple Silicon · macOS 14 or later**. Check [Releases](https://github.com/conva-it/dot-connect/releases) for available downloads. Source previews require a local build. Remote access requires a ChatGPT workspace with custom MCP and [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) support. Check availability before configuring accounts.
+**Apple Silicon · macOS 14 or later**. The [latest release](https://github.com/conva-it/dot-connect/releases/latest) includes the signed, notarized disk image and SHA-256 checksums. Remote access requires a ChatGPT workspace with custom MCP and [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) support. Check availability before configuring accounts.
 
 ## Try it locally
 
@@ -40,7 +41,7 @@ The first run checks the embedded MCP server with two fictional mailboxes and on
 
 ## Installing a binary release
 
-When a stable release includes a DMG, open it and drag **Dot Connect** into **Applications**. Eject the image and launch the app from Applications. Source previews up to 0.7.0 need this first installation by hand.
+[Download the DMG](https://github.com/conva-it/dot-connect/releases/download/v0.9.1/Dot-Connect-0.9.1-arm64.dmg), open it and drag **Dot Connect** into **Applications**. Eject the image and launch the app from Applications. Source previews up to 0.7.0 need this first installation by hand.
 
 Official DMG builds check GitHub for updates. **Settings → Updates** controls background checks and automatic installation. You can also choose **Dot Connect → Check for Updates…**. See [how releases are signed and verified](docs/releasing.md).
 
