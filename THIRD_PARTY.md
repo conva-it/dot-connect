@@ -16,3 +16,7 @@ See the [Go module list](WhatsApp/go.mod), [checksums](WhatsApp/go.sum) and [Pyt
 Local builds place the project license, `ThirdParty.txt`, `PythonNotices.txt` and the tunnel client's license and notices in `Dot Connect.app/Contents/Resources`. DMG builds include SparkleLicense.txt and the Sparkle framework. [dmgbuild](https://github.com/dmgbuild/dmgbuild) and its [pinned dependencies](Scripts/requirements-media.txt) run only during packaging. Review the licenses and corresponding source requirements before redistributing any compiled package.
 
 WhatsApp, ChatGPT and macOS are trademarks of their respective owners. These projects and their maintainers do not sponsor Dot Connect.
+
+## Brand artwork
+
+[Convallaria](https://www.convallaria.it/) supplies the agency wordmark in `Design/Convallaria.svg`. The app and installer use the same vector paths as the agency website.

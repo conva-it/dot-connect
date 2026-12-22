@@ -30,6 +30,8 @@ printf 'let engineFingerprint="%s"\n' "$digest" > Build.swift
 echo 'let whatsappFingerprint=""' >> Build.swift
 swiftc "${flags[@]}" -D WHATSAPP_TESTS App/WhatsApp*.swift Tests/WhatsAppTests.swift Build.swift -o WhatsAppRunner
 ./WhatsAppRunner
+swiftc "${flags[@]}" App/Brand.swift Tests/BrandTests.swift -o BrandRunner
+./BrandRunner
 swiftc "${flags[@]}" App/CredentialsVault.swift Tests/CredentialsTests.swift -o CredentialsRunner
 ./CredentialsRunner
 swiftc "${flags[@]}" App/{Models,State,Worker}.swift Storage/*.swift Tests/AccountFlow.swift Build.swift -o flow
@@ -40,7 +42,7 @@ if [[ " $* " == *" --keychain "* ]]; then
     "$bundle/MacOS/DotConnect"
 fi
 if [[ " $* " == *" --screens "* ]]; then
-    swiftc "${flags[@]}" Design/Icon.swift -o draw
+    swiftc "${flags[@]}" -O Design/Icon.swift -o draw
     ./draw "$work/assets"
     swiftc "${flags[@]}" "${ui_flags[@]}" -D SCREENSHOTS App/*.swift Storage/*.swift Tests/Preview.swift Build.swift -o preview
     ./preview "$work"

@@ -1,3 +1,7 @@
+## Dot Connect 0.8.2
+
+Look for the white lenses on a blue glass tile in the Dock. The menu bar icon briefly pulses when WhatsApp or the ChatGPT tunnel connects. Enable Reduce Motion in macOS Accessibility settings for a static icon.
+
 ## WhatsApp sync
 
 Dot Connect checks the current WhatsApp Web revision when connecting. If sync stops unexpectedly, the app retries after 5, 25 and 90 seconds using the same linked device. This does not retry messages or change sending permissions. If you paused sync yourself, choose **Resume sync** to reconnect.

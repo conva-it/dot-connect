@@ -3,7 +3,7 @@
 from pathlib import Path
 import sys
 
-VERSION = "0.8.1"
+VERSION = "0.8.2"
 
 
 def archive_path():

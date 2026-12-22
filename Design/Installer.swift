@@ -3,6 +3,9 @@ import AppKit
 // The two icons and their localized labels are drawn by Finder.
 let output = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 let width = 620, height = 362
+guard let brand = NSImage(contentsOfFile: CommandLine.arguments[2]) else {
+    fatalError("Missing Convallaria artwork")
+}
 for scale in [1, 2] {
     let bitmap = NSBitmapImageRep(
         bitmapDataPlanes: nil, pixelsWide: width * scale, pixelsHigh: height * scale,
@@ -16,9 +19,9 @@ for scale in [1, 2] {
     let colors = CGColorSpace(name: CGColorSpace.sRGB)!
     let wash = CGGradient(
         colorsSpace: colors, colors: [
-            CGColor(srgbRed: 0.90, green: 0.92, blue: 1, alpha: 1),
+            CGColor(srgbRed: 0.84, green: 0.91, blue: 0.97, alpha: 1),
             CGColor(srgbRed: 0.99, green: 0.99, blue: 1, alpha: 1),
-            CGColor(srgbRed: 0.89, green: 0.98, blue: 0.96, alpha: 1),
+            CGColor(srgbRed: 0.87, green: 0.95, blue: 0.99, alpha: 1),
         ] as CFArray, locations: nil)!
     canvas.drawLinearGradient(wash, start: CGPoint(x: 0, y: height), end: CGPoint(x: width, y: 0), options: [])
     let ink = NSColor(srgbRed: 0.10, green: 0.11, blue: 0.18, alpha: 1)
@@ -41,7 +44,15 @@ for scale in [1, 2] {
     canvas.addLine(to: CGPoint(x: 331, y: 176))
     canvas.addLine(to: CGPoint(x: 321, y: 166))
     canvas.strokePath()
-    label("Made by Convallaria", 12, .medium, 27, 0.64)
+    let credit = NSAttributedString(string: "Made by", attributes: [
+        .font: NSFont.systemFont(ofSize: 12, weight: .regular),
+        .foregroundColor: ink.withAlphaComponent(0.74),
+    ])
+    let logoWidth: CGFloat = 112
+    let x = (CGFloat(width) - credit.size().width - 8 - logoWidth) / 2
+    credit.draw(at: CGPoint(x: x, y: 29))
+    brand.draw(in: CGRect(x: x + credit.size().width + 8, y: 29, width: logoWidth,
+                          height: logoWidth * 160.2 / 1187.75), from: .zero, operation: .sourceOver, fraction: 0.87)
     NSGraphicsContext.restoreGraphicsState()
     let filename = scale == 1 ? "Install.png" : "Install@2x.png"
     try bitmap.representation(using: .png, properties: [:])!.write(to: output.appendingPathComponent(filename))

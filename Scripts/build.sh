@@ -95,10 +95,11 @@ if [[ "$mode" != local ]]; then
     fi
 fi
 plutil -lint "$out/Info.plist"
-swiftc "${flags[@]}" Design/Icon.swift -o "$work/icon"
+swiftc "${flags[@]}" -O Design/Icon.swift -o "$work/icon"
 "$work/icon" "$work/assets"
 iconutil -c icns "$work/assets/DotConnect.iconset" -o "$out/Resources/DotConnect.icns"
-cp "$work/assets/Menu.png" "$out/Resources/"
+cp "$work/assets"/Menu*.png Design/Convallaria.svg "$out/Resources/"
+test "$(find "$out/Resources" -maxdepth 1 -name 'Menu*.png' | wc -l)" -eq 24
 (cd Engine && go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$out/Helpers/DotMail" .)
 sign "$out/Helpers/DotMail"
 digest=$(shasum -a 256 "$out/Helpers/DotMail" | awk '{print $1}')

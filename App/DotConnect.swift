@@ -126,6 +126,7 @@ final class DotDelegate: NSObject, NSApplicationDelegate {
         @StateObject private var remote = RemoteCenter()
         @StateObject private var health = GatewayHealth()
         @State private var started = false
+        @StateObject private var menuPulse = MenuPulse()
         @StateObject private var model = Center()
         @AppStorage("showMenuIcon") private var showMenu = true
         init() {
@@ -172,8 +173,20 @@ final class DotDelegate: NSObject, NSApplicationDelegate {
             .defaultSize(width: 1010, height: 722).windowToolbarStyle(.unified).windowResizability(
                 .contentMinSize
             )
-            .onChange(of: showMenu, initial: true) { _, visible in delegate.setMenuVisible(visible) }
+            .onChange(of: showMenu, initial: true) { _, visible in
+                delegate.setMenuVisible(visible)
+                if !visible { menuPulse.stop() }
+            }
+            .onChange(of: remote.state) { _, state in
+                if showMenu && state == "ready" { menuPulse.play() }
+            }
+            .onChange(of: wa.online) { _, online in
+                if showMenu && online { menuPulse.play() }
+            }
             .commands {
+                CommandGroup(replacing: .appInfo) {
+                    Button("About Dot Connect") { Brand.showAbout() }
+                }
                 #if PUBLIC_UPDATES
                     CommandGroup(after: .appInfo) { CheckForUpdates() }
                 #endif
@@ -192,17 +205,8 @@ final class DotDelegate: NSObject, NSApplicationDelegate {
                 DotMenu(delegate: delegate).environmentObject(model).environmentObject(wa).environmentObject(
                     remote)
             } label: {
-                if let icon = NSImage(named: "Menu") {
-                    Image(nsImage: template(icon)).accessibilityLabel("Dot Connect")
-                } else {
-                    Image(systemName: "point.3.connected.trianglepath.dotted").accessibilityLabel("Dot Connect")
-                }
+                Image(nsImage: menuPulse.image).accessibilityLabel("Dot Connect")
             }.menuBarExtraStyle(.window)
-        }
-        func template(_ icon: NSImage) -> NSImage {
-            icon.isTemplate = true
-            icon.size = NSSize(width: 18, height: 18)
-            return icon
         }
     }
 #endif

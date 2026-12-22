@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.2
+
+- New Dock and menu bar icons. A brief wave plays when WhatsApp or the ChatGPT tunnel connects. It respects Reduce Motion.
+- Use the Convallaria wordmark in Settings, About and the installer.
+
 ## 0.8.1
 
 - Check the current WhatsApp Web revision before connecting so a stale client version does not block sync.

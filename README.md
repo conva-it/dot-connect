@@ -67,6 +67,8 @@ WhatsApp is optional. It uses [whatsmeow](https://github.com/tulir/whatsmeow), a
 
 ## Project
 
-Made by [Convallaria](https://github.com/conva-it). Independent software, unaffiliated with OpenAI, Apple and WhatsApp.
+Made by <a href="https://www.convallaria.it/"><img src="Design/Convallaria.svg" width="118" alt="Convallaria"></a>
+
+Independent software, unaffiliated with OpenAI, Apple and WhatsApp.
 
 [GPL-3.0-only](LICENSE) · [Third-party notices](THIRD_PARTY.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)

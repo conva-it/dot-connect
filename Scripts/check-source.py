@@ -1,4 +1,5 @@
 """Reject unexpected tracked assets. Report filenames, never matching data."""
+import hashlib
 import re
 import subprocess
 import sys
@@ -40,6 +41,9 @@ def clean_png(data):
 def safe(path):
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 2_000_000:
         return False
+    if path.as_posix() == "Design/Convallaria.svg":
+        # Pin the reviewed wordmark. Other SVG files are not allowed.
+        return hashlib.sha256(path.read_bytes()).hexdigest() == "b4fb9cb1f35ede8fae204b2427510bcfd05ce74b5eb233aea1189bc154b09146"
     if path.as_posix() not in SPECIAL and path.suffix not in ALLOWED:
         return False
     data = path.read_bytes()

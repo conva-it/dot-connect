@@ -395,7 +395,7 @@ struct Preferences: View {
             Mark(size: 48).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text("Dot Connect \(version)").font(.headline)
-                Text("Made by Convallaria").font(.callout).foregroundStyle(.secondary)
+                MakerCredit()
             }
             Spacer()
             Link(destination: URL(string: "https://github.com/conva-it/dot-connect")!) {

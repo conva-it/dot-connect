@@ -15,7 +15,7 @@ uv venv --quiet --python 3.12 "$stage/tools"
 uv pip install --quiet --only-binary=:all: --require-hashes \
     --python "$stage/tools/bin/python" -r Scripts/requirements-media.txt
 swiftc -module-cache-path "${DC_CACHE:-$stage}/modules" Design/Installer.swift -o "$stage/render"
-"$stage/render" "$stage"
+"$stage/render" "$stage" Design/Convallaria.svg
 "$stage/tools/bin/dmgbuild" -s Scripts/installer.py -D "app=$app" \
     -D "background=$stage/Install.png" "Dot Connect" "$dmg"
 hdiutil verify -quiet "$dmg"
