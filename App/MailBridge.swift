@@ -33,6 +33,7 @@ struct RemoteMailbox {
         return [
             "account_id": account.id.uuidString, "revision": rule.revision, "name": account.name,
             "attachments": rule.files && account.allowAttachments, "allowSend": account.allowSend,
+            "direct": account.allowSend && rule.directAllowed,
             "send": account.allowSend && rule.tested && rule.send,
         ]
     }
@@ -44,6 +45,7 @@ struct RemoteMailbox {
         else { throw AccountStoreError.storage }
         result["password"] = credentials.password
         if info["send"] as? Bool == true { result["smtpPassword"] = credentials.smtpPassword }
+        result["directAllowed"] = info["direct"]
         result["sendVerified"] = info["send"]
         result["allowAttachments"] = info["attachments"]
         return result

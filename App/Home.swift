@@ -55,6 +55,9 @@ struct Dashboard: View {
         }
         .navigationSplitViewStyle(.balanced).frame(minWidth: 910, minHeight: 612)
         .sheet(item: $model.edit) { req in Editor(request: req).environmentObject(model) }
+        .sheet(isPresented: $model.welcome, onDismiss: { model.closeWelcome(nil) }) {
+            Welcome { model.closeWelcome($0) }
+        }
         .sheet(isPresented: $searching) { QuickJump() }
         .alert(
             "Dot Connect",
@@ -101,7 +104,7 @@ struct Dashboard: View {
                 .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 9))
                 .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Paint.edge, lineWidth: 0.6))
             }.buttonStyle(DotRowStyle()).keyboardShortcut("k").padding(.horizontal, 16)
-                .disabled(model.busy || model.edit != nil)
+                .disabled(model.busy || model.edit != nil || model.welcome)
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     entry(.overview)
@@ -223,7 +226,7 @@ struct Overview: View {
             ? "Paused"
             : !shared
                 ? "On this Mac"
-                : (rule?.send == true && item.allowSend ? "Send with approval" : "Read only")
+                : (rule?.send == true && item.allowSend ? (rule?.directAllowed == true ? "Direct sending" : "Send with approval") : "Read only")
         return DotAccountRow(
             icon: item.kind.symbol, color: item.kind == .google ? .red : Paint.blue,
             title: item.name, subtitle: item.kind.title, status: status, active: shared
@@ -242,7 +245,7 @@ struct Overview: View {
             let status =
                 !shared
                 ? (wa.online ? "On this Mac" : wa.status)
-                : (remote.writes && writer.enabled && wa.online ? "Send with approval" : "Read only")
+                : (remote.writes && writer.enabled && wa.online ? (remote.whatsappDirect ? "Direct sending" : "Send with approval") : "Read only")
             DotAccountRow(
                 icon: "bubble.left.and.bubble.right.fill", color: Paint.active, title: "WhatsApp",
                 subtitle: wa.linked ? "Linked device" : "Link your phone with a QR code",

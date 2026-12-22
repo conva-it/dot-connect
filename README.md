@@ -62,7 +62,7 @@ WhatsApp is optional. It uses [whatsmeow](https://github.com/tulir/whatsmeow), a
 ## Before you connect
 
 - Your Mac runs the MCP server and keeps credentials in Keychain. Requested messages, contact information and attachments can reach ChatGPT. [See the data flow](docs/privacy.md).
-- Sending is off by default. Keep ChatGPT set to ask before **every change**. The app checks a short-lived draft against the submitted message. ChatGPT controls the approval prompt and the Mac cannot independently verify your click.
+- Sending is off by default. We recommend keeping ChatGPT set to ask before **every change**. [Direct sending](docs/setup.md#optional-direct-sending) is a high-risk opt-in per mailbox or linked WhatsApp device. The app checks a short-lived draft against the submitted message. ChatGPT controls the approval prompt and the Mac cannot independently verify your click.
 - The Mac must be awake, signed in and online for remote access. The window can stay closed.
 
 ## Project

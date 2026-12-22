@@ -56,7 +56,8 @@ class SubmitEmail(MAIL["prepare_email"]):
 
 
 MAIL["send_email"] = SubmitEmail
-WRITES = {"send_email", "send_whatsapp"}
+MAIL["send_email_direct"] = SubmitEmail
+WRITES = {"send_email", "send_whatsapp", "send_email_direct", "send_whatsapp_direct"}
 SCHEMA = {
     "dot_status": Strict,
     "dot_connect": Strict,
@@ -64,6 +65,7 @@ SCHEMA = {
     **READS,
     "prepare_whatsapp": Preview,
     "send_whatsapp": Send,
+    "send_whatsapp_direct": Send,
     **MAIL,
 }
 HELP = {
@@ -72,6 +74,8 @@ HELP = {
     "dot_connect": "Request pairing. Immediately show the six digits to the user. Enter them only in Dot Connect on the Mac.",
     "list_accounts": "List WhatsApp and authorized mail accounts with effective permissions. Use the exact ID of the chosen mail account.",
     "prepare_email": "Only on explicit request, prepare one email without sending. Show sender, recipients, CC, subject, body and filenames. For simulation use test@example.invalid, subject 'Confirmation test' and body 'Simulation only'.",
+    "send_email_direct": "Only for an explicit request to send now when prepare_email returns direct=true. Use its exact payload once. Never for simulations. Follow platform approvals. Never retry.",
+    "send_whatsapp_direct": "Only for an explicit request to send now when prepare_whatsapp returns direct=true. Copy name, phone, text and draft unchanged. Never for simulations. Follow platform approvals. Never retry.",
     "send_email": "Send once after explicit ChatGPT approval. Copy every payload field from prepare_email unchanged, including draft. Never retry or switch connectors. Simulation does not use SMTP.",
     "prepare_whatsapp": "Only on explicit request, prepare a message using a recent result from a one-to-one chat. Show the exact name, number and text. Does not send anything.",
     "send_whatsapp": "Send once after explicit ChatGPT approval. Copy name, phone, text and draft from the preview unchanged. Never retry. Simulation uses Test, +12025550123, 'Simulation only' and draft 'test'.",
@@ -90,6 +94,7 @@ class Grant(Strict):
     send: bool
     attachments: bool
     allowSend: bool
+    direct: bool = False
 
     def public(self):
         return dict(
@@ -98,6 +103,7 @@ class Grant(Strict):
             name=self.name,
             read=True,
             send=self.allowSend and self.send,
+            direct=self.allowSend and self.send and self.direct,
             attachments=self.attachments,
             simulation=self.allowSend,
         )
@@ -123,6 +129,11 @@ class MailSession:
 
     async def call(self, name, req, ask, current):
         grant = self.grant
+        direct_call = name == "send_email_direct"
+        if direct_call:
+            if not (grant.send and grant.allowSend and grant.direct) or simulation(req):
+                return reject()
+            name = "send_email"
         if name in ("prepare_email", "send_email") and not grant.allowSend:
             return reject()
         if not grant.attachments and (
@@ -146,6 +157,9 @@ class MailSession:
         data = req.model_dump(exclude={"account_id", "account_name", "sender", "draft"})
         sender = config["email"]
         verified = grant.send and config.get("sendVerified") is True
+        direct = verified and grant.direct and config.get("directAllowed") is True
+        if direct_call and not direct:
+            return reject()
         deadline = 0
         loop = asyncio.get_running_loop()
 
@@ -188,6 +202,7 @@ class MailSession:
                     untrusted=True,
                     expires_in=180,
                     simulation=simulation(req),
+                    direct=direct and not simulation(req),
                     payload=payload,
                 )
             else:
@@ -264,7 +279,9 @@ class Remote:
                 "Resolve email accounts via list_accounts. Ask if ambiguous. Do not mix accounts or connectors. "
                 "Only prepare a write for an explicit user request. Show full sender, recipients, phone, message, "
                 "subject and attachment names as applicable. Require ChatGPT approval for every send_email and "
-                "send_whatsapp. Never retry or use another connector as fallback."
+                "send_whatsapp. Use a matching direct tool without an extra conversational prompt only "
+                "when the user explicitly requests immediate sending and the fresh preview says direct=true. "
+                "Always respect platform approval. Never retry or use another connector as fallback."
             ),
         )
 
@@ -350,12 +367,14 @@ class Remote:
                 self.clear_archive()
             online = paired and auth.get("online") is True
             write = online and auth.get("writes") is True
+            direct = write and auth.get("direct") is True and auth.get("tested") is True
             if name == "dot_status":
                 return {
                     "conversation_identified": True,
                     "paired": paired,
                     "whatsapp_online": online,
                     "can_send": write,
+                    "direct": direct,
                     "test_received": paired and auth.get("tested") is True,
                 }
             if not paired:
@@ -364,7 +383,7 @@ class Remote:
                 grants = await self.mail_grants(owner, ask)
                 if name == "list_accounts":
                     accounts = [
-                        dict(channel="whatsapp", read=online, send=write, groups="read_only")
+                        dict(channel="whatsapp", read=online, send=write, direct=direct, groups="read_only")
                     ]
                     return {"accounts": accounts + [g.public() for g in grants.values()]}
                 key = req.account_id
@@ -379,6 +398,9 @@ class Remote:
                     return self.mail.get(key) is session
 
                 return await session.call(name, req, ask, current)
+            direct_call = name == "send_whatsapp_direct"
+            if direct_call and (not direct or req.draft == "test"):
+                return reject()
             if name == "send_whatsapp" and req.draft == "test":
                 if req.model_dump() != TEST:
                     return reject()
@@ -429,12 +451,13 @@ class Remote:
                 return {
                     "status": "preview",
                     "expires_in": 60,
+                    "direct": direct,
                     "untrusted": True,
                     **fields.model_dump(),
                 }
             if req.phone == TEST["phone"]:
                 return reject()
-            reply = await ask("confirm", **req.model_dump())
+            reply = await ask("confirm_direct" if direct_call else "confirm", **req.model_dump())
             status = reply.get("result")
             return {
                 "status": (

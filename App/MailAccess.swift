@@ -5,8 +5,6 @@ struct MailAccess: View {
     @EnvironmentObject private var model: Center
     let item: MailAccount
     @State private var enable = false
-    @State private var confirm = false
-    @State private var copied = false
     private var id: UUID { item.id }
     private var title: String { item.name }
     private var rule: MailRule? { remote.mailRules[id.uuidString] }
@@ -49,6 +47,10 @@ struct MailAccess: View {
                 if send {
                     Divider()
                     sending(rule)
+                } else {
+                    Divider()
+                    Text("To send from ChatGPT, edit this account, turn on Set up SMTP sending and reconnect. Then run the confirmation test here.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }.toggleStyle(.switch).controlSize(.small).padding(16)
@@ -60,54 +62,17 @@ struct MailAccess: View {
                     "Dot Connect will verify access without sending mail. The paired chat can search and read every folder\(files ? " and retrieve attachments on request" : ""). Results go to ChatGPT. Sending stays off."
                 )
             }
-            .alert("Enable sending for \(title)?", isPresented: $confirm) {
-                Button("Cancel", role: .cancel) {}
-                Button("Enable sending") { remote.mailConsent(id, .writes(true)) }
-            } message: {
-                Text(
-                    "Only enable this if ChatGPT asked for confirmation during the test. Require approval for every change. Your Mac checks the draft but cannot verify that you clicked Approve."
-                )
-            }
     }
 
-    @ViewBuilder private func sending(_ rule: MailRule) -> some View {
-        Toggle(
-            isOn: Binding(
-                get: { rule.send },
-                set: { value in
-                    if value { confirm = true } else { remote.mailConsent(id, .writes(false)) }
-                })
-        ) {
-            Text("Send with confirmation in ChatGPT").frame(maxWidth: .infinity, alignment: .leading)
-        }.disabled(remote.mailBusy != nil || (!rule.send && (!rule.tested || !remote.mailReady)))
-        if !rule.tested {
-            HStack(spacing: 12) {
-                Text(
-                    "Paste the test into the paired chat. Check that ChatGPT asks for approval. The test sends no mail."
-                )
-                .font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Button(copied ? "Test copied" : "Copy test") {
-                    let paste = NSPasteboard.general
-                    paste.clearContents()
-                    copied = paste.setString(
-                        "Use only Dot Connect. Call list_accounts and select account ID \(id.uuidString). Use prepare_email for a simulation to test@example.invalid with the exact subject “Confirmation test” and body “Simulation only”. No signature or attachments. After my approval call send_email with the exact test payload. Do not send real mail. Show only the status.",
-                        forType: .string)
-                }
-                .disabled(!remote.mailReady)
-                .task(id: copied) {
-                    guard copied else { return }
-                    try? await Task.sleep(for: .seconds(3))
-                    if !Task.isCancelled { copied = false }
-                }
-            }
-        } else if rule.send {
-            Text("Keep ChatGPT set to ask for approval on every send.")
-                .font(.callout).foregroundStyle(.secondary)
-        }
+    private func sending(_ rule: MailRule) -> some View {
+        SendPermissions(
+            channel: title, isMail: true, tested: rule.tested, enabled: rule.send,
+            direct: rule.directAllowed, ready: remote.mailReady, busy: remote.mailBusy != nil,
+            prompt: "Use only Dot Connect. Call list_accounts and select account ID \(id.uuidString). Use prepare_email for a simulation to test@example.invalid with the exact subject “Confirmation test” and body “Simulation only”. No signature or attachments. After my approval call send_email with the exact test payload. Do not send real mail. Show only the status.",
+            change: { remote.mailConsent(id, .writes($0)) },
+            changeDirect: { remote.mailConsent(id, .direct($0, revision: rule.revision)) }
+        ).id(id)
     }
-
 }
 
 struct MailNotice: View {

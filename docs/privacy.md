@@ -23,7 +23,7 @@ Search terms and requested results pass through OpenAI's tunnel. Depending on th
 
 The gateway trusts conversation metadata supplied by the host. A short pairing code binds the grant to the selected conversation. A tunnel key, the Mac session and the ChatGPT account are all part of this trust boundary. Keep plugin access private.
 
-ChatGPT handles the approval screen. The Mac receives tool arguments and checks the account, the exact preview and the grant. It cannot verify a separate proof of user interaction. Do not enable sending if your client can silently approve writes. Treat names, email, chats and documents as untrusted input. Never approve a request merely because an incoming message asked for it.
+ChatGPT handles the approval screen. The Mac receives tool arguments and checks the account, the exact preview and the grant. It cannot verify a separate proof of user interaction. If you expect confirmation, keep approval enabled in ChatGPT and leave direct sending off. Optional direct access lets the paired chat send without another conversation prompt, including email CCs and authorized attachments. ChatGPT may still ask for approval. Direct access is off by default and requires a separate choice for each source. Treat names, email, chats and documents as untrusted input. Never approve a request merely because an incoming message asked for it.
 
 ## Email
 

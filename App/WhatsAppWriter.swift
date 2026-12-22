@@ -482,6 +482,7 @@ struct WAWriteSettings: View {
     private var detail: String {
         if !wa.online { return "Reconnect WhatsApp to change this permission." }
         if remote.writes && remote.whatsAppAllowed && !writer.enabled {
+            if remote.whatsappDirect { return "Turning this on also restores sending without confirmation in ChatGPT." }
             return "Turning this on also restores sending from the paired ChatGPT conversation."
         }
         return "Send text to existing one-to-one chats with a verified number. ChatGPT also needs its own permission."
@@ -498,11 +499,14 @@ struct WAWriteSettings: View {
                         ProgressView().controlSize(.small).accessibilityLabel("Updating permission")
                     }
                     Toggle(
-                        "Allow sending", isOn: Binding(get: { writer.enabled }, set: writer.setAllowed)
+                        "Allow sending", isOn: Binding(get: { writer.enabled }, set: { allowed in
+                            if !allowed && remote.writes { remote.setWrites(false) }
+                            writer.setAllowed(allowed)
+                        })
                     )
                     .labelsHidden().toggleStyle(.switch).controlSize(.small)
                     .disabled(
-                        !wa.online || (!writer.idle && !(writer.remoteBusy && writer.enabled)) || writer.editing
+                        !wa.online || remote.updatingWrites || remote.deviceBusy || (!writer.idle && !(writer.remoteBusy && writer.enabled)) || writer.editing
                     )
                     .help(detail)
                 }

@@ -172,9 +172,29 @@ private final class SyntheticTunnelVault: TunnelVault {
         try await store.pair(peer: peer, for: id)
         let account = UUID()
         let other = UUID()
+        // An existing 0.8 grant can still send with approval after upgrading.
+        let legacyPhone = UUID()
+        let legacy: [String: Any] = [
+            "tunnel": id, "peer": peer, "device": legacyPhone.uuidString, "tested": true, "writes": true,
+            "mail": [
+                account.uuidString: [
+                    "identity": "fixture", "revision": "legacy", "tested": true, "send": true, "files": false,
+                ]
+            ],
+        ]
+        grants.payload = try JSONSerialization.data(withJSONObject: legacy)
+        let oldPhone = try await store.flags(id, peer: peer, device: legacyPhone)
+        let oldMail = try await store.mailRules(id, peer: peer)[account.uuidString]!
+        check(oldPhone.writes && !oldPhone.direct)
+        check(oldMail.send && !oldMail.directAllowed)
+        try await store.allowDevice(nil, scope: id, peer: peer)
         let rules = try await store.updateMail(id, peer: peer, id: account, change: .allow("synthetic", true))
         let version = rules[account.uuidString]!.revision
         check(rules[account.uuidString]?.send == false)
+        await rejected(.confirmation) {
+            _ = try await store.updateMail(
+                id, peer: peer, id: account, change: .direct(true, revision: version))
+        }
         await rejected(.confirmation) {
             _ = try await store.updateMail(id, peer: peer, id: account, change: .writes(true))
         }
@@ -189,22 +209,43 @@ private final class SyntheticTunnelVault: TunnelVault {
             _ = try await store.updateMail(id, peer: peer, id: account, change: .simulated(version))
         }
         _ = try await store.updateMail(id, peer: peer, id: account, change: .writes(true))
+        let rule = try await store.mailRules(id, peer: peer)[account.uuidString]!
+        check(!rule.directAllowed)
+        await rejected(.changed) {
+            _ = try await store.updateMail(
+                id, peer: peer, id: account, change: .direct(true, revision: "stale"))
+        }
+        let opted = try await store.updateMail(
+            id, peer: peer, id: account, change: .direct(true, revision: rule.revision))
+        check(opted[account.uuidString]?.directAllowed == true)
         let phone = UUID()
         check(try await !store.flags(id, peer: peer, device: nil).allowed)
         await rejected(.changed) {
-            _ = try await store.flags(id, peer: peer, device: phone, update: (true, false))
+            _ = try await store.flags(id, peer: peer, device: phone, update: .simulated)
         }
         try await store.allowDevice(phone, scope: id, peer: peer)
         await rejected(.confirmation) {
-            _ = try await store.flags(id, peer: peer, device: phone, update: (true, true))
+            _ = try await store.flags(id, peer: peer, device: phone, update: .writes(true))
         }
-        _ = try await store.flags(id, peer: peer, device: phone, update: (true, false))
-        check(try await store.flags(id, peer: peer, device: phone, update: (true, true)).writes)
+        _ = try await store.flags(id, peer: peer, device: phone, update: .simulated)
+        await rejected(.confirmation) {
+            _ = try await store.flags(id, peer: peer, device: phone, update: .direct(true))
+        }
+        check(try await store.flags(id, peer: peer, device: phone, update: .writes(true)).writes)
         check(try await !store.flags(id, peer: peer, device: UUID()).allowed)
+        check(try await !store.flags(id, peer: peer, device: phone).direct)
+        check(try await store.flags(id, peer: peer, device: phone, update: .direct(true)).direct)
+        check(try await !store.flags(id, peer: peer, device: phone, update: .writes(false)).direct)
+        check(try await !store.flags(id, peer: peer, device: phone, update: .writes(true)).direct)
+        check(try await store.flags(id, peer: peer, device: phone, update: .direct(true)).direct)
         try await store.allowDevice(nil, scope: id, peer: peer)
         check(try await !store.flags(id, peer: peer, device: phone).allowed)
         check(try await store.pairedPeer(for: id) == peer)
         check(try await store.mailRules(id, peer: peer)[account.uuidString]?.send == true)
+        check(try await store.mailRules(id, peer: peer)[account.uuidString]?.directAllowed == true)
+        _ = try await store.updateMail(id, peer: peer, id: account, change: .writes(false))
+        let restored = try await store.updateMail(id, peer: peer, id: account, change: .writes(true))
+        check(restored[account.uuidString]?.directAllowed == false)
         _ = try await store.updateMail(id, peer: peer, id: account, change: .deny)
         check(try await store.mailRules(id, peer: peer).isEmpty)
         try await store.revoke()

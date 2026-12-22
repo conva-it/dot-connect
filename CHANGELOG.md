@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0
+
+- Open Quick start on new installations and return to it from Settings.
+- Explain custom-domain iCloud logins and flag sender aliases used as credentials.
+- Guide users through the sending simulation for each shared source.
+- Add optional direct sending for individual mailboxes and the linked WhatsApp device. Existing grants keep their approval settings.
+
 ## 0.8.2
 
 - New Dock and menu bar icons. A brief wave plays when WhatsApp or the ChatGPT tunnel connects. It respects Reduce Motion.

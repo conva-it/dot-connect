@@ -67,6 +67,24 @@ extension MailAccount {
     var kind: Provider { Provider(rawValue: provider) ?? .custom }
     var user: String { login.isEmpty ? email : login }
     var smtpUser: String { smtpLogin.isEmpty ? user : smtpLogin }
+    // An iCloud custom domain changes the visible sender, not the mailbox login.
+    private static func appleMailbox(_ value: String) -> Bool {
+        let parts = value.split(separator: "@", omittingEmptySubsequences: false)
+        return parts.count == 2 && !parts[0].isEmpty
+            && ["icloud.com", "me.com", "mac.com"].contains(parts[1].lowercased())
+    }
+    var iCloudAlias: Bool {
+        let address = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        return kind == .icloud && address.contains("@") && !Self.appleMailbox(address)
+    }
+    var needsCloudLogin: Bool {
+        guard iCloudAlias else { return false }
+        let value = login.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty || (value.contains("@") && !Self.appleMailbox(value))
+    }
+    var needsCloudSMTP: Bool {
+        iCloudAlias && allowSend && !Self.appleMailbox(normalized().smtpUser)
+    }
     func normalized() -> Self {
         var copy = self
         func clean(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }

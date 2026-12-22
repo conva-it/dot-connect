@@ -84,7 +84,7 @@ struct DotMenu: View {
             let shared = remote.live && remote.whatsAppAllowed && wa.online
             let detail =
                 shared
-                ? (remote.writes && writer.enabled ? "Send with approval" : "Read only")
+                ? (remote.writes && writer.enabled ? (remote.whatsappDirect ? "Direct sending" : "Send with approval") : "Read only")
                 : (wa.online ? "Local only" : wa.status)
             content(detail)
         }

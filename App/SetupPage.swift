@@ -167,7 +167,7 @@ struct SetupPage: View {
                             get: { remote.whatsAppAllowed }, set: remote.allowWhatsApp)
                     )
                     .labelsHidden().toggleStyle(.switch).controlSize(.small)
-                    .disabled(!wa.linked || remote.deviceBusy)
+                    .disabled(!wa.linked || remote.deviceBusy || remote.updatingWrites)
                 }.padding(16)
                 if remote.whatsAppAllowed {
                     separator
@@ -297,74 +297,24 @@ private struct SetupSending: View {
     @EnvironmentObject private var remote: RemoteCenter
     @EnvironmentObject private var wa: WhatsAppController
     @ObservedObject var writer: WAWriter
-    @State private var askWrites = false
-    @State private var blocked = false
-    private var ready: Bool {
-        remote.state == "ready" && remote.paired && wa.online && writer.enabled
-            && writer.pending != .permission
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                InlineRow(
-                    icon: "paperplane", title: "Send WhatsApp messages",
-                    subtitle:
-                        "Require approval in ChatGPT for each text to an existing one-to-one chat with a verified number."
-                )
-                Toggle(
-                    "Allow sending from ChatGPT",
-                    isOn: Binding(
-                        get: { remote.writes },
-                        set: { value in
-                            if value { askWrites = true } else { remote.setWrites(false) }
-                        })
-                ).toggleStyle(.switch).labelsHidden().controlSize(.small)
-                    .disabled(!remote.writes && !(ready && remote.confirmedTest))
+        VStack(alignment: .leading, spacing: 10) {
+            SendPermissions(
+                channel: "WhatsApp", isMail: false, tested: remote.confirmedTest,
+                enabled: remote.writes, direct: remote.whatsappDirect,
+                ready: remote.state == "ready" && remote.paired && (!remote.confirmedTest || (wa.online && writer.enabled)),
+                busy: remote.updatingWrites || remote.deviceBusy || writer.pending == .permission,
+                prompt: #"Use Dot Connect. Call only send_whatsapp with these exact arguments {"name":"Test","phone":"+12025550123","text":"Simulation only","draft":"test"}"#,
+                change: remote.setWrites, changeDirect: remote.setDirect
+            )
+            if !wa.online || !writer.enabled {
+                Button(wa.online ? "Enable sending in WhatsApp…" : "Reconnect WhatsApp…") {
+                    model.page = .whatsapp
+                }.buttonStyle(.link)
+            } else {
+                Text("Only existing one-to-one chats with a verified number can receive texts.")
+                    .font(.callout).foregroundStyle(.secondary)
             }
-            if !remote.confirmedTest && remote.paired && remote.state == "ready" {
-                DisclosureGroup("Run a confirmation test") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(
-                            "Set ChatGPT to ask for approval before every change. Send this prompt and approve the test once. The test won’t send a message."
-                        )
-                        .fixedSize(horizontal: false, vertical: true)
-                        SetupPrompt(
-                            text:
-                                #"Use Dot Connect. Call only send_whatsapp with these exact arguments {"name":"Test","phone":"+12025550123","text":"Simulation only","draft":"test"}"#
-                        )
-                    }.padding(.top, 8)
-                }.padding(.leading, 48)
-            } else if remote.confirmedTest {
-                HStack(spacing: 12) {
-                    Label("Test received", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(Paint.active)
-                    Spacer()
-                    if !wa.online || !writer.enabled {
-                        Button("Enable sending in WhatsApp…") { model.page = .whatsapp }
-                            .buttonStyle(.link)
-                    }
-                }.padding(.leading, 48)
-            }
-            if blocked {
-                Text("Check your connection and WhatsApp permissions on this Mac.").foregroundStyle(
-                    .secondary)
-            }
-        }.font(.callout).padding(16)
-            .alert("Allow ChatGPT to send WhatsApp messages?", isPresented: $askWrites) {
-                Button("Cancel", role: .cancel) {}
-                Button("Enable sending") {
-                    guard ready, remote.confirmedTest, wa.canSendRemotely else {
-                        blocked = true
-                        return
-                    }
-                    blocked = false
-                    remote.setWrites(true)
-                }
-            } message: {
-                Text(
-                    "Enable this only if ChatGPT requested approval during the test. Require approval for every send and review the number and text. This Mac cannot independently verify your click."
-                )
-            }
+        }.padding(16)
     }
 }

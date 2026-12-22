@@ -22,6 +22,7 @@ private struct TunnelGrant: Codable {
     var device: UUID? = nil
     var tested: Bool? = nil
     var writes: Bool? = nil
+    var whatsappDirect: Bool? = nil
 }
 
 protocol TunnelVault {
@@ -148,25 +149,40 @@ actor TunnelCredentialStore {
         grant.device = device
         grant.tested = false
         grant.writes = false
+        grant.whatsappDirect = nil
         try saveGrant(grant)
+    }
+
+    enum WhatsAppChange: Sendable {
+        case simulated, writes(Bool), direct(Bool)
     }
 
     func flags(
         _ binding: String, peer: String, device: UUID?,
-        update: (Bool, Bool)? = nil
-    ) throws -> (tested: Bool, writes: Bool, allowed: Bool) {
+        update: WhatsAppChange? = nil
+    ) throws -> (tested: Bool, writes: Bool, allowed: Bool, direct: Bool) {
         var grant = try authorizedGrant(binding, peer)
         guard let device, grant.device == device else {
             if update != nil { throw TunnelCredentialError.changed }
-            return (false, false, false)
+            return (false, false, false, false)
         }
-        if let (tested, writes) = update {
-            guard !writes || (tested && grant.tested == true) else { throw TunnelCredentialError.confirmation }
-            grant.tested = tested
-            grant.writes = writes
+        if let update {
+            switch update {
+            case .simulated:
+                grant.tested = true
+            case .writes(let value):
+                guard !value || grant.tested == true else { throw TunnelCredentialError.confirmation }
+                grant.writes = value
+                grant.whatsappDirect = nil
+            case .direct(let value):
+                guard !value || (grant.tested == true && grant.writes == true)
+                else { throw TunnelCredentialError.confirmation }
+                grant.whatsappDirect = value
+            }
             try saveGrant(grant)
         }
-        return (grant.tested == true, grant.tested == true && grant.writes == true, true)
+        let writes = grant.tested == true && grant.writes == true
+        return (grant.tested == true, writes, true, writes && grant.whatsappDirect == true)
     }
 
     func pairedPeer(for tunnel: String) throws -> String? {
@@ -257,6 +273,8 @@ struct MailRule: Codable, Equatable, Sendable {
     var tested = false
     var send = false
     var files = false
+    var direct: Bool? = nil
+    var directAllowed: Bool { tested && send && direct == true }
 }
 
 extension TunnelCredentialStore {
@@ -283,6 +301,7 @@ extension TunnelCredentialStore {
         case deny
         case simulated(String)
         case writes(Bool)
+        case direct(Bool, revision: String)
         case files(Bool)
     }
     func updateMail(_ scope: String, peer: String, id: UUID, change: MailChange) throws -> [String: MailRule] {
@@ -303,6 +322,11 @@ extension TunnelCredentialStore {
             case .writes(let value):
                 guard !value || rule.tested else { throw TunnelCredentialError.confirmation }
                 rule.send = value
+                rule.direct = nil
+            case .direct(let value, let revision):
+                guard rule.revision == revision else { throw TunnelCredentialError.changed }
+                guard !value || (rule.tested && rule.send) else { throw TunnelCredentialError.confirmation }
+                rule.direct = value
             case .files(let value): rule.files = value
             default: throw TunnelCredentialError.changed
             }

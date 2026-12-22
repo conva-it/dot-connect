@@ -150,8 +150,13 @@ final class DotDelegate: NSObject, NSApplicationDelegate {
                 Dashboard().environmentObject(model).environmentObject(wa).environmentObject(health)
                     .environmentObject(remote)
                     .task {
-                        model.start()
                         if !started {
+                            let directory = FileManager.default.homeDirectoryForCurrentUser
+                                .appendingPathComponent("Library/Application Support/DotConnectOSS").path
+                            let showWelcome = WelcomePolicy.shouldPresent(
+                                defaults: .standard, existingInstall: FileManager.default.fileExists(atPath: directory))
+                            model.start()
+                            model.welcome = showWelcome && model.loaded
                             started = true
                             #if PUBLIC_UPDATES
                                 _ = Updates.shared
@@ -193,12 +198,12 @@ final class DotDelegate: NSObject, NSApplicationDelegate {
                 CommandGroup(replacing: .newItem) {
                     Button("Add account…") {
                         if delegate.present(openWindow) { model.add() }
-                    }.keyboardShortcut("n").disabled(model.busy || model.edit != nil || !model.loaded)
+                    }.keyboardShortcut("n").disabled(model.busy || model.edit != nil || model.welcome || !model.loaded)
                 }
                 CommandGroup(replacing: .appSettings) {
                     Button("Settings…") {
                         if delegate.present(openWindow) { model.page = .settings }
-                    }.keyboardShortcut(",")
+                    }.keyboardShortcut(",").disabled(model.welcome)
                 }
             }
             MenuBarExtra(isInserted: $showMenu) {

@@ -21,7 +21,7 @@ struct Editor: View {
         guard let original else { return true }
         return replace || draft.normalized().requiresNewCredentials(comparedTo: original)
     }
-    private enum Field { case name, email, incoming, password, outgoing, smtpLogin, smtpPassword }
+    private enum Field { case name, email, incoming, imapLogin, password, outgoing, smtpLogin, smtpPassword }
     @FocusState private var focus: Field?
 
     private var hasSMTP: Bool {
@@ -55,7 +55,7 @@ struct Editor: View {
             .formStyle(.grouped).autocorrectionDisabled().disabled(model.busy)
             .onChange(of: draft.allowSend) { _, value in
                 if value && draft.kind == .icloud && !draft.login.isEmpty && !draft.login.contains("@")
-                    && draft.smtpLogin.isEmpty
+                    && draft.smtpLogin.isEmpty && !draft.iCloudAlias
                 {
                     draft.smtpLogin = draft.email
                 }
@@ -98,7 +98,7 @@ struct Editor: View {
                 }
             }.pickerStyle(.segmented)
             TextField("Account name", text: $draft.name, prompt: Text("Work")).focused($focus, equals: .name)
-            TextField("Email address", text: $draft.email, prompt: Text(verbatim: "name@example.com"))
+            TextField(draft.kind == .icloud ? "Sender address" : "Email address", text: $draft.email, prompt: Text(verbatim: "name@example.com"))
                 .focused($focus, equals: .email)
         }
     }
@@ -111,12 +111,13 @@ struct Editor: View {
             } else {
                 LabeledContent("IMAP server", value: draft.imapHost)
             }
-            TextField("IMAP username", text: $draft.login, prompt: Text("Same as email address"))
+            TextField("IMAP username", text: $draft.login, prompt: Text(draft.kind == .icloud ? "Primary iCloud address" : "Same as email address"))
+                .focused($focus, equals: .imapLogin)
         } header: {
             Text("Incoming mail · TLS 993")
         } footer: {
             if draft.kind == .icloud {
-                Text("For custom domains, use your primary iCloud Mail address as the username.")
+                Text("Custom domain? Enter your custom address as the sender and your primary iCloud Mail address as the IMAP username. All aliases share the same inbox. Use an Apple app-specific password.")
             } else if draft.kind == .google {
                 Text("Use an app password. Accounts that require OAuth aren’t supported.")
             } else {
@@ -147,6 +148,8 @@ struct Editor: View {
         } footer: {
             if !draft.allowSend {
                 Text("You can set up sending later. Your provider may still allow the password to send mail.")
+            } else if draft.iCloudAlias {
+                Text("Use your full primary iCloud Mail address for SMTP. Leave this blank if IMAP already uses that address.")
             } else if needsPassword && !customSMTP {
                 Text(
                     "Dot Connect will use the IMAP password for outgoing mail unless you supply a separate one."
@@ -222,7 +225,12 @@ struct Editor: View {
             cleaned.smtpHost = ""
             cleaned.smtpLogin = ""
         }
-        if cleaned.allowSend && cleaned.kind == .icloud && !cleaned.smtpUser.contains("@") {
+        if cleaned.needsCloudLogin {
+            focus = .imapLogin
+            errorText = "Enter your primary iCloud Mail address as the IMAP username. Keep your custom address in Sender address."
+            return
+        }
+        if cleaned.needsCloudSMTP || (cleaned.allowSend && cleaned.kind == .icloud && !cleaned.smtpUser.contains("@")) {
             focus = .smtpLogin
             errorText = "Use your full iCloud address as the SMTP username."
             return

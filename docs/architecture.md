@@ -22,15 +22,15 @@ ChatGPT conversation
 | Check access and request pairing | `dot_status`, `dot_connect` |
 | Discover granted sources | `list_accounts` |
 | Read email | `list_folders`, `search_mail`, `read_mail`, `read_attachment` |
-| Stage selected files and send mail | `prepare_files`, `prepare_email`, `send_email` |
+| Stage selected files and send mail | `prepare_files`, `prepare_email`, `send_email`, `send_email_direct` |
 | Read synchronized chats | `list_whatsapp_chats`, `search_whatsapp`, `read_whatsapp` |
-| Preview and send individual messages | `prepare_whatsapp`, `send_whatsapp` |
+| Preview and send individual messages | `prepare_whatsapp`, `send_whatsapp`, `send_whatsapp_direct` |
 
 The gateway derives the conversation identity from host metadata. It trusts the configured private transport to provide that metadata. Keep it off public interfaces. The app binds a pairing to one conversation. Source access is granted separately.
 
 For mail, start with `list_accounts`. Pass the selected `account_id` to each operation. Follow `next_cursor` while `more` is true, including when a page has zero matches. Use result handles within the same account. Restart the search if a handle expires.
 
-A send uses a short-lived preview. The gateway checks the submitted fields against the draft and the current permissions. ChatGPT must ask for explicit approval. Treat an interrupted send as an unknown outcome and check the destination before doing anything else.
+A send uses a short-lived preview. The gateway checks the submitted fields against the draft and the current permissions. The standard tools request approval in ChatGPT. The separate direct tools require a local opt-in for the specific mailbox or linked device. They remain destructive write operations. A fresh preview must indicate `direct=true`. Simulations use only the standard tools. Treat an interrupted send as an unknown outcome and check the destination before doing anything else.
 
 ## Source map
 

@@ -257,6 +257,51 @@ class RemoteMailTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(self.a, self.remote.mail)
         self.assertEqual(await self.run_mail("read_attachment", id="b" * 48), remote.reject())
 
+    async def test_direct_send_scoped_one_shot(self):
+        self.native.revise(self.a, send=True)
+
+        async def draft():
+            return await self.run_mail("prepare_email", **MESSAGE)
+
+        async def submit(preview):
+            return await self.run_mail("send_email_direct", **preview["payload"])
+
+        original = await draft()
+        self.assertFalse(original["direct"])
+        self.assertEqual(await submit(original), remote.reject())
+        self.native.revise(self.a, send=True, direct=True)
+        self.assertEqual(await submit(await draft()), remote.reject())
+        self.native.configs[self.a]["directAllowed"] = True
+        self.assertEqual(await submit(original), remote.reject())
+        sample = await self.run_mail("prepare_email", **PROBE)
+        self.assertFalse(sample["direct"])
+        self.assertEqual(await submit(sample), remote.reject())
+        active = await draft()
+        self.assertTrue(active["direct"])
+        self.assertEqual(await self.run_mail("send_email_direct", **(active["payload"] | {"account_id": self.b})), remote.reject())
+        self.native.revise(self.a, direct=False)
+        self.assertEqual(await submit(active), remote.reject())
+        self.smtp.assert_not_called()
+        self.native.revise(self.a, direct=True)
+        current = await draft()
+        self.assertEqual((await submit(current))["status"], "accepted")
+        self.assertEqual(await submit(current), remote.reject())
+        self.conn.sendmail.assert_called_once()
+
+    async def test_sdk_direct_revocation_during_auth(self):
+        self.native.revise(self.a, send=True, direct=True)
+        self.native.configs[self.a]["directAllowed"] = True
+        self.conn.login.side_effect = lambda *_: self.native.revise(self.a, direct=False)
+        async with local.session(self.remote, self.root) as sdk:
+            accounts = (await sdk.call_tool("list_accounts", {}, meta=META)).structuredContent["accounts"]
+            self.assertEqual([x["direct"] for x in accounts], [False, True, False])
+            result = await sdk.call_tool("prepare_email", {"account_id": self.a, **MESSAGE}, meta=META)
+            self.assertTrue(result.structuredContent["direct"])
+            done = await sdk.call_tool("send_email_direct", result.structuredContent["payload"], meta=META)
+            self.assertEqual(done.structuredContent, remote.reject())
+        self.conn.login.assert_called_once()
+        self.conn.sendmail.assert_not_called()
+
     async def test_send_requires_matching_current_grants(self):
         self.assertEqual(await self.run_mail("prepare_email", **MESSAGE), remote.reject())
         self.native.revise(self.a, send=True)

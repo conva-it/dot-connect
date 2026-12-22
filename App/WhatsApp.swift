@@ -618,6 +618,7 @@ private struct WAConversationAccess: View {
         guard remote.whatsAppAllowed else { return "WhatsApp is private to this Mac." }
         guard wa.online else { return "Sharing resumes when WhatsApp reconnects." }
         if remote.writes && writer.enabled && writer.pending != .permission {
+            if remote.whatsappDirect { return "The paired chat can send without confirmation." }
             return "The paired chat can read and send. Require approval for every send."
         }
         return "The paired chat can only read synced messages."

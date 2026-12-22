@@ -54,6 +54,12 @@ import SwiftUI
         let compact = CGSize(width: 910, height: 612)
         let fixtures = center.accounts
         center.accounts = []
+        try capture(
+            Welcome { _ in }.frame(width: 524, height: 510).background(Paint.canvas), "Welcome",
+            CGSize(width: 524, height: 510))
+        try capture(
+            Welcome { _ in }.frame(width: 524, height: 510).background(Paint.canvas), "WelcomeDark",
+            CGSize(width: 524, height: 510), true)
         center.page = .accounts
         try capture(Dashboard(), "Providers", compact)
         center.page = .setup
@@ -63,6 +69,18 @@ import SwiftUI
         center.page = .overview
         center.accounts = fixtures
         wa.preview()
+        remote.preview(center.accounts)
+        var sample = fixtures[0]
+        sample.allowSend = true
+        sample.allowAttachments = false
+        for (name, tested, send, direct) in [
+            ("SendGuide", false, false, false), ("Approval", true, true, false), ("Direct", true, true, true),
+        ] {
+            remote.previewConsent(sample.id, tested: tested, send: send, direct: direct)
+            try capture(
+                MailAccess(item: sample).frame(width: 535, height: 255).background(Paint.canvas), name,
+                CGSize(width: 535, height: 255))
+        }
         remote.preview(center.accounts)
         try capture(
             DotMenu(delegate: DotDelegate()).background(Paint.canvas), "Menu", CGSize(width: 304, height: 314))

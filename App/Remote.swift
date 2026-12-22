@@ -78,6 +78,9 @@ private final class RemoteProcess {
     @Published private(set) var saved = false
     @Published private(set) var enabled = false
     @Published private(set) var writes = false
+    @Published private(set) var whatsappDirect = false
+    @Published private(set) var updatingWrites = false
+    private var sendRevision = UUID()
     @Published private(set) var whatsAppAllowed = false
     @Published private(set) var deviceBusy = false
     @Published private(set) var confirmedTest = false
@@ -138,6 +141,7 @@ private final class RemoteProcess {
                 guard current == generation else { return }
                 if case .deny = change { fail("Couldn’t revoke access. The tunnel has stopped.") }
                 if case .writes(false) = change { fail("Couldn’t save the change. The tunnel has stopped.") }
+                if case .direct(false, _) = change { fail("Couldn’t save the change. The tunnel has stopped.") }
                 if case .files(false) = change { fail("Couldn’t save the change. The tunnel has stopped.") }
                 mailNotice = "Check Keychain and your mailbox settings."
             }
@@ -177,6 +181,10 @@ private final class RemoteProcess {
     }
 
     #if SCREENSHOTS
+        func previewConsent(_ id: UUID, tested: Bool, send: Bool, direct: Bool) {
+            mailRules[id.uuidString] = MailRule(identity: "fixture", tested: tested, send: send, direct: direct)
+        }
+
         func preview(_ accounts: [MailAccount]) {
             state = "ready"
             paired = true
@@ -202,12 +210,15 @@ private final class RemoteProcess {
         whatsAppAllowed = false
         confirmedTest = false
         writes = false
+        whatsappDirect = false
+        updatingWrites = false
+        sendRevision = UUID()
         transaction = nil
         device?.remoteCancel()
     }
 
     func allowWhatsApp(_ allow: Bool) {
-        guard paired, !deviceBusy, let binding, let owner, let id = device?.profileID else { return }
+        guard paired, !deviceBusy, !updatingWrites, let binding, let owner, let id = device?.profileID else { return }
         let current = generation
         deviceBusy = true
         clearDevice()
@@ -246,7 +257,7 @@ private final class RemoteProcess {
                     let profileID = device?.profileID
                     let scope = config.tunnel
                     let peer = try await vault.pairedPeer(for: scope)
-                    var flags = (false, false, false)
+                    var flags = (false, false, false, false)
                     var entries = [String: MailRule]()
                     if let peer {
                         flags = try await vault.flags(scope, peer: peer, device: profileID)
@@ -261,6 +272,7 @@ private final class RemoteProcess {
                     confirmedTest = flags.0
                     writes = flags.1
                     whatsAppAllowed = flags.2
+                    whatsappDirect = flags.3
                     deviceChanged()
                 }
                 let process = RemoteProcess()
@@ -297,6 +309,9 @@ private final class RemoteProcess {
         owner = nil
         paired = false
         writes = false
+        whatsappDirect = false
+        updatingWrites = false
+        sendRevision = UUID()
         confirmedTest = false
         whatsAppAllowed = false
     }
@@ -353,23 +368,38 @@ private final class RemoteProcess {
         }
     }
     func setWrites(_ allow: Bool) {
-        guard let owner, let binding, paired, whatsAppAllowed, !deviceBusy, let profile else { return }
-        guard !allow || (confirmedTest && state == "ready" && device?.canSendRemotely == true) else { return }
-        if !allow {
-            writes = false
-            invalidate()
-        }
+        updateSending(.writes(allow), enabling: allow)
+    }
+
+    func setDirect(_ allow: Bool) {
+        guard !allow || writes else { return }
+        updateSending(.direct(allow), enabling: allow)
+    }
+
+    private func updateSending(_ change: TunnelCredentialStore.WhatsAppChange, enabling: Bool) {
+        guard let owner, let binding, paired, whatsAppAllowed, !deviceBusy, !updatingWrites,
+            let profile, profile == device?.profileID else { return }
+        guard !enabling || (confirmedTest && state == "ready" && device?.canSendRemotely == true) else { return }
+        updatingWrites = true
+        whatsappDirect = false
+        if case .writes(false) = change { writes = false }
         let current = generation
+        let revision = UUID()
+        sendRevision = revision
+        invalidate()
         Task {
+            defer { if sendRevision == revision { updatingWrites = false } }
             do {
-                let flags = try await vault.flags(
-                    binding, peer: owner, device: profile, update: (confirmedTest, allow))
-                guard generation == current, self.profile == profile, whatsAppAllowed else { return }
-                writes = flags.1
+                let flags = try await vault.flags(binding, peer: owner, device: profile, update: change)
+                guard generation == current, sendRevision == revision, self.profile == profile,
+                    whatsAppAllowed else { return }
+                writes = flags.writes
+                whatsappDirect = flags.direct
                 notice = nil
             } catch { if generation == current { fail("Couldn’t save the change. The tunnel has stopped.") } }
         }
     }
+
     private func receive(_ m: [String: Any], _ current: UUID) {
         guard let op = m["op"] as? String else { return }
         if op == "exit" {
@@ -422,14 +452,17 @@ private final class RemoteProcess {
         guard paired, peer == owner else { return [:] }
         if op.hasPrefix("mail_") { return await mailRPC(op, m, peer, current, binding) }
         let id = device.profileID
+        let revision = sendRevision
         guard let flags = try? await vault.flags(binding, peer: peer, device: id),
             generation == current, state == "ready", paired, owner == peer
         else { return [:] }
         let shared = whatsAppAllowed && !deviceBusy && flags.allowed && id == profile && id == device.profileID
         let send = shared && writes && flags.writes && device.canSendRemotely
+            && !updatingWrites && revision == sendRevision
+        let direct = send && flags.direct && whatsappDirect
         if op == "access" || op == "connect" {
             var response: [String: Any] = [
-                "paired": true, "online": shared && device.online, "writes": send,
+                "paired": true, "online": shared && device.online, "writes": send, "direct": direct,
                 "tested": shared && confirmedTest,
             ]
             if shared, m["read"] as? Bool == true, device.online { response["key"] = try? device.gatewayKey() }
@@ -437,7 +470,7 @@ private final class RemoteProcess {
         }
         guard shared else { return [:] }
         if op == "simulation" {
-            guard let updated = try? await vault.flags(binding, peer: peer, device: id, update: (true, writes)),
+            guard let updated = try? await vault.flags(binding, peer: peer, device: id, update: .simulated),
                 current == generation, profile == id, whatsAppAllowed
             else { return [:] }
             confirmedTest = updated.tested
@@ -446,13 +479,14 @@ private final class RemoteProcess {
         guard send, let text = m["text"] as? String else { return [:] }
         if op == "prepare", let handle = m["handle"] as? String {
             guard let preview = await device.remotePreview(handle: handle, text: text), generation == current,
-                whatsAppAllowed, device.profileID == profile, state == "ready", writes, device.online
+                whatsAppAllowed, device.profileID == profile, state == "ready", writes, device.online,
+                revision == sendRevision, !updatingWrites, device.canSendRemotely
             else { return [:] }
             let id = UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "")
             transaction = (id, preview)
             return ["draft": id, "name": preview.name, "phone": preview.phone, "text": preview.text]
         }
-        guard op == "confirm", let draft = transaction else { return [:] }
+        guard op == "confirm" || (op == "confirm_direct" && direct), let draft = transaction else { return [:] }
         transaction = nil
         guard draft.id == m["draft"] as? String, draft.preview.phone == m["phone"] as? String,
             draft.preview.name.utf8.elementsEqual((m["name"] as? String ?? "").utf8),

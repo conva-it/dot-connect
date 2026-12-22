@@ -17,8 +17,40 @@ private final class FakeVault: CredentialVault {
         let memory = FakeVault()
         let repo = AccountStore(directory: dir, vault: memory)
         let model = Center(store: repo)
+        let suite = "test." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        precondition(WelcomePolicy.shouldPresent(defaults: defaults, existingInstall: false))
+        precondition(WelcomePolicy.shouldPresent(defaults: defaults, existingInstall: true))
+        model.welcome = true
+        model.closeWelcome(nil, defaults: defaults)
+        precondition(!model.welcome && model.page == .overview)
+        precondition(!WelcomePolicy.shouldPresent(defaults: defaults, existingInstall: false))
+        defaults.removeObject(forKey: WelcomePolicy.key)
+        precondition(!WelcomePolicy.shouldPresent(defaults: defaults, existingInstall: true))
+        for page in [Page.accounts, .whatsapp, .setup] {
+            model.welcome = true
+            model.closeWelcome(page, defaults: defaults)
+            precondition(!model.welcome && model.page == page && model.edit == nil)
+        }
+        model.page = .overview
+        print("Quick start: first launch, relaunch, upgrade, skip and navigation OK")
         model.reload()
         precondition(model.loaded && model.accounts.isEmpty)
+        var alias = MailAccount(name: "Work", email: "work@example.org")
+        Provider.icloud.configure(&alias)
+        alias.allowSend = true
+        precondition(alias.iCloudAlias && alias.needsCloudLogin && alias.needsCloudSMTP)
+        alias.login = alias.email
+        precondition(alias.needsCloudLogin)
+        alias.login = "demo"
+        precondition(!alias.needsCloudLogin && alias.needsCloudSMTP)
+        alias.login = "demo@icloud.com"
+        precondition(!alias.needsCloudLogin && !alias.needsCloudSMTP)
+        alias.smtpLogin = alias.email
+        precondition(alias.needsCloudSMTP)
+        Provider.custom.configure(&alias)
+        precondition(!alias.iCloudAlias && !alias.needsCloudLogin && !alias.needsCloudSMTP)
         let credentials = MailSecrets(password: UUID().uuidString)
         for provider in [Provider.icloud, .google, .custom] {
             var a = MailAccount(name: "  " + provider.title + "  ", email: provider.rawValue + "@example.org")

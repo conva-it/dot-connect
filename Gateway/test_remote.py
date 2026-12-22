@@ -26,6 +26,8 @@ CATALOG = {
     "prepare_files",
     "prepare_email",
     "send_email",
+    "send_email_direct",
+    "send_whatsapp_direct",
     "search_whatsapp",
     "read_whatsapp",
     "prepare_whatsapp",
@@ -41,6 +43,7 @@ class NativeFixture:
         self.owner = identity(META).hex()
         self.paired = self.writes = self.tested = False
         self.online = True
+        self.direct = False
         self.events = []
         self.pending = None
         self.accepted = 0
@@ -52,7 +55,7 @@ class NativeFixture:
         if not self.paired or peer != self.owner:
             return {"paired": False}
         if op == "access":
-            reply = dict(paired=True, online=self.online, writes=self.writes, tested=self.tested)
+            reply = dict(paired=True, online=self.online, writes=self.writes, tested=self.tested, direct=self.direct)
             if params["read"] and self.online:
                 reply["key"] = base64.b64encode(self.key).decode()
             return reply
@@ -69,7 +72,7 @@ class NativeFixture:
             preview = dict(name="Demo", phone="+12025550144", text=params["text"], draft="d" * 32)
             self.pending = peer, preview
             return preview
-        if op == "confirm":
+        if op == "confirm" or (op == "confirm_direct" and self.direct and self.tested):
             if self.pending != (peer, params):
                 return {"result": "unavailable"}
             self.pending = None
@@ -97,6 +100,31 @@ class RemoteContract(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         self.dns.assert_not_called()
 
+    async def test_direct_whatsapp_separate_opt_in_and_revocation(self):
+        self.native.paired = self.native.writes = self.native.tested = True
+        ref = (await self.remote.call("search_whatsapp", {}, META))["matches"][0]["id"]
+
+        async def preview():
+            return await self.remote.call("prepare_whatsapp", dict(id=ref, text="Synthetic"), META)
+
+        async def submit(args):
+            return await self.remote.call("send_whatsapp_direct", {k: args[k] for k in remote.TEST}, META)
+
+        draft = await preview()
+        self.assertFalse(draft["direct"])
+        self.assertEqual(await submit(draft), remote.reject())
+        self.native.direct = True
+        self.assertEqual(await submit(remote.TEST), remote.reject())
+        draft = await preview()
+        self.assertTrue(draft["direct"])
+        self.native.direct = False
+        self.assertEqual(await submit(draft), remote.reject())
+        self.native.direct = True
+        draft = await preview()
+        self.assertEqual(await submit(draft | {"text": "Altered"}), remote.reject())
+        self.assertEqual((await submit(await preview()))["status"], "sent")
+        self.assertEqual(self.native.accepted, 1)
+
     async def test_mcp_catalog_and_pairing(self):
         async with local.session(self.remote, self.root) as sdk:
 
@@ -105,8 +133,12 @@ class RemoteContract(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(set(tools), CATALOG)
                 self.assertEqual(
                     {name for name, tool in tools.items() if not tool.annotations.readOnlyHint},
-                    {"dot_connect", "send_whatsapp", "send_email"},
+                    {"dot_connect", "send_whatsapp", "send_email", "send_email_direct", "send_whatsapp_direct"},
                 )
+                for key in ("send_email_direct", "send_whatsapp_direct"):
+                    self.assertTrue(tools[key].annotations.destructiveHint)
+                    self.assertTrue(tools[key].annotations.openWorldHint)
+                    self.assertFalse(tools[key].annotations.readOnlyHint)
                 self.assertTrue(tools["send_email"].annotations.destructiveHint)
                 self.assertTrue(tools["send_email"].annotations.openWorldHint)
                 self.assertEqual(tools["prepare_files"].meta, {"openai/fileParams": ["files"]})
@@ -135,7 +167,7 @@ class RemoteContract(unittest.IsolatedAsyncioTestCase):
             self.assertTrue((await call("dot_status"))["paired"])
             self.assertEqual(
                 (await call("list_accounts"))["accounts"],
-                [dict(channel="whatsapp", read=True, send=False, groups="read_only")],
+                [dict(channel="whatsapp", read=True, send=False, direct=False, groups="read_only")],
             )
             self.assertEqual(
                 (await call("send_whatsapp", **remote.TEST))["status"], "simulated_no_send"

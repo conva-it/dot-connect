@@ -7,10 +7,29 @@ struct EditRequest: Identifiable {
     var provider: Provider = .custom
 }
 
+enum WelcomePolicy {
+    static let key = "didSeeQuickStart"
+
+    // Snapshot before loading the account store, which creates the support folder.
+    static func shouldPresent(defaults: UserDefaults, existingInstall: Bool) -> Bool {
+        if let seen = defaults.object(forKey: key) as? Bool { return !seen }
+        defaults.set(existingInstall, forKey: key)
+        return !existingInstall
+    }
+}
+
 @MainActor
 final class Center: ObservableObject {
     @Published var accounts: [MailAccount] = []
     @Published var page = Page.overview
+    @Published var welcome = false
+
+    func closeWelcome(_ destination: Page?, defaults: UserDefaults = .standard) {
+        defaults.set(true, forKey: WelcomePolicy.key)
+        welcome = false
+        if destination == .accounts { selection = nil }
+        if let destination { page = destination }
+    }
     @Published var selection: UUID?
     @Published var edit: EditRequest?
     @Published var alert: String?

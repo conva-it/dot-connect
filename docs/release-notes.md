@@ -1,16 +1,18 @@
-## Dot Connect 0.8.2
+## Dot Connect 0.9.0
 
-Look for the white lenses on a blue glass tile in the Dock. The menu bar icon briefly pulses when WhatsApp or the ChatGPT tunnel connects. Enable Reduce Motion in macOS Accessibility settings for a static icon.
+Quick start opens on first launch. Choose email, WhatsApp or ChatGPT, or skip it and return from Settings. For a custom iCloud domain, the editor distinguishes the sender from the primary iCloud Mail login.
 
-## WhatsApp sync
+## Sending permissions
 
-Dot Connect checks the current WhatsApp Web revision when connecting. If sync stops unexpectedly, the app retries after 5, 25 and 90 seconds using the same linked device. This does not retry messages or change sending permissions. If you paused sync yourself, choose **Resume sync** to reconnect.
+Use **Copy test** in the shared mailbox or WhatsApp settings and follow the steps in the paired chat. No message is sent during the test.
+
+Sending without confirmation is a separate, high-risk option for each mailbox and the linked WhatsApp device. Existing permissions stay unchanged. Refresh the plugin in ChatGPT to discover the new tools. ChatGPT can still require approval.
 
 ## Install on an Apple Silicon Mac
 
 Requires macOS 14 or later. Open the DMG, drag **Dot Connect** into **Applications**, eject the image and open the app from Applications.
 
-This release adds automatic updates through Sparkle. Use **Dot Connect → Check for Updates…** to check manually. In **Settings → Updates** you can disable background checks or automatic installation. The app installs downloaded updates when you quit.
+Use **Dot Connect → Check for Updates…** to check manually. In **Settings → Updates** you can disable background checks or automatic installation. The app installs downloaded updates when you quit.
 
 If you built an earlier preview from source, quit that copy before installing. Keep your local data and Keychain entries. Review any macOS access requests after the signing identity changes.
 

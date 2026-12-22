@@ -280,7 +280,7 @@ struct Access: View {
                     Button("Set up outgoing mail…") { model.edit = EditRequest(original: item) }
                 }
             } else {
-                accessToggle(item, "Enable SMTP for confirmed sends", \.allowSend)
+                accessToggle(item, "Enable outgoing mail (SMTP)", \.allowSend)
                     .disabled(!item.enabled)
             }
             Divider()
@@ -354,6 +354,11 @@ struct Preferences: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle(title: "General")
             Panel {
+                HStack(spacing: 12) {
+                    InlineRow(icon: "book", title: "Quick start", subtitle: "Set up email, WhatsApp or ChatGPT.")
+                    Button("Open guide") { model.welcome = true }
+                }.padding(16)
+                Divider().padding(.leading, 64)
                 setting(
                     $menu, "menubar.rectangle", "Show in menu bar",
                     "Hide the Dock icon while other apps are active.")
