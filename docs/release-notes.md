@@ -1,3 +1,7 @@
+## WhatsApp sync
+
+Dot Connect checks the current WhatsApp Web revision when connecting. If sync stops unexpectedly, the app retries after 5, 25 and 90 seconds using the same linked device. This does not retry messages or change sending permissions. If you paused sync yourself, choose **Resume sync** to reconnect.
+
 ## Install on an Apple Silicon Mac
 
 Requires macOS 14 or later. Open the DMG, drag **Dot Connect** into **Applications**, eject the image and open the app from Applications.

@@ -148,6 +148,7 @@ private final class FakeVault: WAVault {
         jobs[8].event("unlinked")
         jobs[8].event("exit")
         precondition(!restored.online && !restored.linked && !restored.localData && vault.value == nil)
+        try await recovery()
         try await writing()
         try await remoteWriting()
         print("WhatsApp Swift · synthetic session lifecycle, QR, permission and error checks passed")
@@ -155,6 +156,60 @@ private final class FakeVault: WAVault {
 }
 
 extension WhatsAppTests {
+    private static func waitForRetry(_ wa: WhatsAppController) async throws {
+        for _ in 0..<200 {
+            if !wa.reconnecting { return }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        precondition(!wa.reconnecting)
+    }
+
+    private static func recovery() async throws {
+        for reason in ["connection", "unexpected", "stream_replaced", "client_outdated",
+                       "temporary_limit", "storage", "busy", "untrusted", "pause", "stop", "changed"] {
+            let vault = FakeVault()
+            var record = try WARecord.fresh()
+            record.mode = .active
+            vault.value = record
+            var jobs = [FakeJob]()
+            let wa = WhatsAppController(vault: vault, delays: [.milliseconds(10), .milliseconds(10)]) {
+                let job = FakeJob()
+                jobs.append(job)
+                return job
+            }
+            wa.start()
+            jobs[0].event("online")
+            if !["unexpected", "pause", "stop", "changed"].contains(reason) {
+                jobs[0].receive?(WAEvent(event: "error", reason: reason))
+            }
+            jobs[0].event("exit")
+            if reason == "pause" { wa.pause() }
+            if reason == "stop" { wa.stop() }
+            if reason == "changed" {
+                var replacement = try WARecord.fresh()
+                replacement.mode = .active
+                vault.value = replacement
+            }
+            try await waitForRetry(wa)
+            if ["unexpected", "connection"].contains(reason) {
+                precondition(jobs.count == 2 && wa.profileID == record.generation)
+                precondition(jobs[1].operation == .sync && jobs[1].commands.isEmpty)
+                jobs[1].event("exit")
+                try await waitForRetry(wa)
+                precondition(jobs.count == 3 && jobs[2].operation == .sync)
+                jobs[2].event("exit")
+                precondition(!wa.reconnecting && !wa.online && wa.status == "Disconnected")
+            } else {
+                precondition(jobs.count == 1 && !wa.reconnecting)
+                if reason == "client_outdated" { precondition(wa.notice?.contains("newer client") == true) }
+                if reason == "stream_replaced" { precondition(wa.notice?.contains("open elsewhere") == true) }
+                if reason == "temporary_limit" { precondition(wa.notice?.contains("temporarily limited") == true) }
+                if reason == "pause" { precondition(wa.status == "Paused" && vault.value?.mode == .paused) }
+                if reason == "untrusted" { precondition(wa.notice?.contains(reason) == false) }
+            }
+        }
+    }
+
     fileprivate static func writing() async throws {
         let vault = FakeVault()
         // Fresh records have no sending grant.

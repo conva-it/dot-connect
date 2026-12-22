@@ -112,7 +112,7 @@ func worker(parent context.Context, root string, input io.Reader, enc *json.Enco
 			}
 		}
 	}()
-	result := run(ctx, root, req, enc, (*whatsmeow.Client).ConnectContext)
+	result := run(ctx, root, req, enc, connectWhatsApp)
 	if result.Event != "" {
 		_ = enc.Encode(result)
 	}
@@ -244,8 +244,12 @@ func (r *receiver) listen(parent context.Context, pairing bool, paired *atomic.B
 			transition(event{Event: "offline"})
 		case *events.LoggedOut:
 			transition(event{Event: "unlinked"})
-		case *events.StreamReplaced, *events.ClientOutdated, *events.TemporaryBan:
-			transition(fail("connection"))
+		case *events.StreamReplaced:
+			transition(fail("stream_replaced"))
+		case *events.ClientOutdated:
+			transition(fail("client_outdated"))
+		case *events.TemporaryBan:
+			transition(fail("temporary_limit"))
 		case events.PermanentDisconnect:
 			transition(fail("session_expired"))
 		default:
@@ -321,6 +325,8 @@ func (r *receiver) listen(parent context.Context, pairing bool, paired *atomic.B
 				}
 			case "success":
 				qr = nil // PairSuccess binds the archive before notifying Swift.
+			case whatsmeow.QRChannelClientOutdated.Event:
+				return fail("client_outdated")
 			case "timeout":
 				return fail("qr_expired")
 			default:

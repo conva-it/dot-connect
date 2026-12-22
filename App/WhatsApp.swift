@@ -26,7 +26,20 @@ import SwiftUI
     private var timer: Task<Void, Never>?
     private var expiryTimer: Task<Void, Never>?
 
-    init(vault: WAVault = WAKeychain(), factory: @escaping @MainActor () -> WAJob = { WAWorker() }) {
+    private var retry: Task<Void, Never>?
+    private var retryOnExit = false
+    private var attempts = 0
+    private var onlineSince: ContinuousClock.Instant?
+    private let delays: [Duration]
+    @Published private(set) var reconnecting = false
+    @Published private(set) var paused = false
+
+    init(
+        vault: WAVault = WAKeychain(),
+        delays: [Duration] = [.seconds(5), .seconds(25), .seconds(90)],
+        factory: @escaping @MainActor () -> WAJob = { WAWorker() }
+    ) {
+        self.delays = delays
         self.vault = vault
         self.factory = factory
     }
@@ -51,7 +64,8 @@ import SwiftUI
         if pairing { return "Pairing" }
         if online { return "Connected" }
         if running { return "Connecting" }
-        if linked { return "Paused" }
+        if reconnecting { return "Reconnecting" }
+        if linked { return paused ? "Paused" : "Disconnected" }
         return "Not linked"
     }
 
@@ -101,6 +115,7 @@ import SwiftUI
             localData = true
             generation = saved.generation
             linked = saved.mode == .active || saved.mode == .paused
+            paused = saved.mode == .paused
             removalNeeded = saved.mode == .removing
             if saved.mode == .active { try launch(.sync, saved) }
             if saved.mode == .removing { notice = "Removal was interrupted. Finish deleting local data." }
@@ -121,17 +136,23 @@ import SwiftUI
 
     func resume() {
         guard job == nil, linked else { return }
+        cancelRetry()
         do {
             var item = try currentRecord()
             guard item.mode == .paused || item.mode == .active else { throw WAError.unavailable }
-            item.mode = .active
-            try vault.store(item)
+            if item.mode == .paused {
+                item.mode = .active
+                try vault.store(item)
+            }
+            paused = false
             try launch(.sync, item)
         } catch { issue(error) }
     }
 
     func pause() {
         guard linked, !removing else { return }
+        paused = true
+        notice = nil
         do {
             var item = try currentRecord()
             item.mode = .paused
@@ -148,6 +169,7 @@ import SwiftUI
     }
 
     func stop() {
+        cancelRetry()
         queuedRemoval = false
         closeCurrent()
     }
@@ -155,6 +177,7 @@ import SwiftUI
     /// Local erasure only. The user must also revoke the linked device in WhatsApp.
     func unlink() {
         guard !removing, !closing, localData else { return }
+        cancelRetry()
         online = false
         do {
             var item = try currentRecord()
@@ -202,6 +225,37 @@ import SwiftUI
         }
     }
 
+    private func cancelRetry() {
+        retry?.cancel()
+        retry = nil
+        reconnecting = false
+        retryOnExit = false
+        attempts = 0
+    }
+
+    // Only restart sync for the same active device. Never replay a command.
+    private func scheduleRetry() {
+        guard linked, !paused, !removing, !removalNeeded, job == nil,
+            retry == nil, attempts < delays.count, let generation
+        else { return }
+        let delay = delays[attempts]
+        attempts += 1
+        reconnecting = true
+        retry = Task { [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            guard !Task.isCancelled, let self else { return }
+            self.reconnecting = false
+            self.retry = nil
+            guard self.generation == generation, self.linked, self.job == nil,
+                !self.paused, !self.removing, !self.removalNeeded else { return }
+            do {
+                let item = try self.currentRecord()
+                guard item.mode == .active else { return }
+                try self.launch(.sync, item)
+            } catch { self.issue(error) }
+        }
+    }
+
     private func closeCurrent() {
         writer.disconnect()
         clearQR()
@@ -218,6 +272,7 @@ import SwiftUI
     private func launch(_ op: WAOperation, _ item: WARecord) throws {
         guard job == nil else { throw WAError.unavailable }
         notice = nil
+        retryOnExit = false
         let child = factory()
         let token = UUID()
         jobID = token
@@ -252,9 +307,16 @@ import SwiftUI
     }
 
     private func receive(_ event: WAEvent) {
+        if let since = onlineSince, since.duration(to: .now) >= .seconds(120) {
+            attempts = 0
+            onlineSince = nil
+        }
         if event.event == "exit" {
             writer.disconnect()
             let expected = closing
+            let shouldRetry = operation == .sync && (!expected || retryOnExit)
+            retryOnExit = false
+            onlineSince = nil
             timer?.cancel()
             clearQR()
             online = false
@@ -274,6 +336,7 @@ import SwiftUI
             } else {
                 removing = false
                 if !expected && notice == nil { notice = "Connection lost. Try again shortly." }
+                if shouldRetry { scheduleRetry() }
             }
             return
         }
@@ -304,14 +367,17 @@ import SwiftUI
         case "online" where op == .sync && linked:
             if online { writer.disconnect() }
             online = true
+            onlineSince = .now
             notice = nil
             do { writer.connect(restore: try currentRecord().allowsSending == true) } catch { issue(error) }
         case "offline":
+            onlineSince = nil
             online = false
             writer.disconnect()
         case "send_permission", "contacts", "preview", "sent", "cancelled", "send_error":
             if online { writer.receive(event) }
         case "unlinked":
+            cancelRetry()
             linked = false
             removalNeeded = true
             closeCurrent()
@@ -324,6 +390,7 @@ import SwiftUI
                 notice = "Local data removed. Unlink the device on your phone if it’s still listed."
             } catch { issue(error) }
         case "error":
+            retryOnExit = op == .sync && event.reason == "connection"
             notice = Self.safeReason(event.reason)
             closeCurrent()
         default:
@@ -366,6 +433,9 @@ import SwiftUI
             return "Unlink the device on your phone, delete local data and pair again."
         case "storage": return "Storage unavailable. Check available disk space and folder permissions."
         case "qr_expired", "pair_failed": return "Pairing failed. Request a new code."
+        case "stream_replaced": return "This session is open elsewhere. Close the other copy before reconnecting."
+        case "client_outdated": return "WhatsApp requires a newer client. Check for Dot Connect updates."
+        case "temporary_limit": return "WhatsApp has temporarily limited this account. Check your phone before reconnecting."
         case "connection": return "Can’t reach WhatsApp. Check the network and try again."
         default: return "Operation interrupted. Diagnostics contain no message content."
         }
@@ -482,12 +552,14 @@ struct WhatsAppPage: View {
         } else if wa.pairing {
             Button("Cancel") { wa.cancelPairing() }.keyboardShortcut(.cancelAction)
         } else if wa.linked {
-            if wa.running {
+            if wa.running || wa.reconnecting {
                 Button { wa.pause() } label: { Label("Pause sync", systemImage: "pause.fill") }
                     .help("Stop syncing and disconnect WhatsApp until you resume.")
             } else {
-                Button { wa.resume() } label: { Label("Resume sync", systemImage: "play.fill") }
-                    .buttonStyle(Primary())
+                Button { wa.resume() } label: {
+                    Label(wa.paused ? "Resume sync" : "Reconnect", systemImage: wa.paused ? "play.fill" : "arrow.clockwise")
+                }
+                .buttonStyle(Primary())
             }
         } else {
             Button { askPair = true } label: { Label("Link device", systemImage: "qrcode") }

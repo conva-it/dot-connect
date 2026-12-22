@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.8.1
+
+- Check the current WhatsApp Web revision before connecting so a stale client version does not block sync.
+- Retry interrupted sync up to three times on the same linked device. Pausing sync cancels pending retries. Messages are never resent automatically.
+- Distinguish a paused session from an interrupted connection and show specific errors for client updates, session conflicts and temporary limits.
+
+## 0.8.0
 
 - Install the distribution build by dragging Dot Connect into Applications.
 - Check for updates from the app menu. Control automatic checks and installation separately in Settings.

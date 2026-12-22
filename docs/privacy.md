@@ -33,6 +33,8 @@ Only selected files can be staged. Attachment processing and file retrieval can 
 
 ## WhatsApp
 
+Before pairing or starting sync, Dot Connect checks the public WhatsApp Web revision over HTTPS. This request carries no cookies, credentials, device identifier or messages. WhatsApp receives the IP address and standard browser headers. The check times out after five seconds and falls back to the bundled revision. It never installs code.
+
 The linked device receives a local session and a subset of chat history. The session and message payloads are encrypted. Keyed identifiers, timestamps and some restriction and send-attempt metadata remain in local storage. The index is used for local search.
 
 The sync worker prunes chat rows older than 90 days on startup and hourly while running. Cleanup pauses when the worker is stopped. Deletion and chat restriction handling depend on events and identity mappings received by the linked device. Local protections cannot guarantee that every change on the phone has arrived.

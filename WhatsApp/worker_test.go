@@ -370,3 +370,28 @@ else:
 		t.Fatal("Python Gateway archive interoperability failed")
 	}
 }
+
+func TestDistinctConnectionFailures(t *testing.T) {
+	for reason, signal := range map[string]any{
+		"stream_replaced": &events.StreamReplaced{},
+		"client_outdated": &events.ClientOutdated{},
+		"temporary_limit": &events.TemporaryBan{},
+	} {
+		t.Run(reason, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), "Synthetic")
+			var out bytes.Buffer
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			result := run(ctx, root, request{Op: "pair", Key: make([]byte, 32)}, json.NewEncoder(&out), func(client *whatsmeow.Client, ctx context.Context) error {
+				simulated := client.DangerousInternals()
+				simulated.DispatchEvent(&events.PairSuccess{ID: types.NewJID("111", types.DefaultUserServer)})
+				simulated.DispatchEvent(&events.Connected{})
+				simulated.DispatchEvent(signal)
+				return nil
+			})
+			if result.Event != "error" || result.Reason != reason {
+				t.Fatal("incorrect connection failure classification")
+			}
+		})
+	}
+}
