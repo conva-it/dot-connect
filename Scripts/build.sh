@@ -107,6 +107,23 @@ printf 'let engineFingerprint="%s"\n' "$digest" > "$work/Build.swift"
 wa=$(shasum -a 256 "$out/Helpers/DotWhatsApp" | awk '{print $1}')
 printf 'let whatsappFingerprint="%s"\n' "$wa" >> "$work/Build.swift"
 swiftc "${flags[@]}" -O -whole-module-optimization "${ui_flags[@]}" App/*.swift Storage/*.swift "$work/Build.swift" -o "$out/MacOS/DotConnect"
+# Fail before notarization if any bundled binary contains a path from the
+# builder's home directory. Never print the path or its surrounding bytes.
+python3 -IB - "$app" <<'PYTHON'
+import os
+from pathlib import Path
+import sys
+
+home = str(Path.home()) + "/"
+markers = (os.fsencode(home), home.encode("utf-16le"), home.encode("utf-16be"))
+for item in Path(sys.argv[1]).rglob("*"):
+    if item.is_symlink() or not item.is_file():
+        continue
+    data = item.read_bytes()
+    if any(marker in data for marker in markers):
+        sys.exit("Local home directory path found in app bundle")
+print("Bundle path check passed")
+PYTHON
 sign "$app"
 # Signing creates new CodeResources files. Make the whole bundle readable by other Mac users.
 chmod -R a+rX,go-w "$app"
