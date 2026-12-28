@@ -109,19 +109,29 @@ printf 'let whatsappFingerprint="%s"\n' "$wa" >> "$work/Build.swift"
 swiftc "${flags[@]}" -O -whole-module-optimization "${ui_flags[@]}" App/*.swift Storage/*.swift "$work/Build.swift" -o "$out/MacOS/DotConnect"
 # Fail before notarization if any bundled binary contains a path from the
 # builder's home directory. Never print the path or its surrounding bytes.
-python3 -IB - "$app" <<'PYTHON'
+python3 -IB - "$app" "$mode" <<'PYTHON'
 import os
 from pathlib import Path
 import sys
 
-home = str(Path.home()) + "/"
-markers = (os.fsencode(home), home.encode("utf-16le"), home.encode("utf-16be"))
-for item in Path(sys.argv[1]).rglob("*"):
+app = Path(sys.argv[1])
+home = Path.home()
+workspace = os.environ.get("GITHUB_WORKSPACE")
+hosted_check = sys.argv[2] in ("ci", "local") and os.environ.get("GITHUB_ACTIONS") == "true"
+for item in app.rglob("*"):
     if item.is_symlink() or not item.is_file():
         continue
+    root = home
+    # Some pinned Python wheels are themselves built on GitHub runners.
+    # Their upstream source paths share the runner home, but not our checkout.
+    # Distribution builds always scan the entire home prefix in every file.
+    if hosted_check and workspace and item.is_relative_to(app / "Contents/Resources/DotMCP"):
+        root = Path(workspace)
+    prefix = str(root) + "/"
+    markers = (os.fsencode(prefix), prefix.encode("utf-16le"), prefix.encode("utf-16be"))
     data = item.read_bytes()
     if any(marker in data for marker in markers):
-        sys.exit("Local home directory path found in app bundle")
+        sys.exit("Local build path found in app bundle")
 print("Bundle path check passed")
 PYTHON
 sign "$app"
