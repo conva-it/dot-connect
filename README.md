@@ -5,7 +5,7 @@
 <h1 align="center">Dot Connect</h1>
 <p align="center">Email and WhatsApp in one ChatGPT conversation, with access managed on your Mac.</p>
 <p align="center">
-  <strong><a href="https://github.com/conva-it/dot-connect/releases/download/v0.9.1/Dot-Connect-0.9.1-arm64.dmg">Download for Mac</a></strong> ·
+  <strong><a href="https://github.com/conva-it/dot-connect/releases/download/v0.9.2/Dot-Connect-0.9.2-arm64.dmg">Download for Mac</a></strong> ·
   <a href="docs/setup.md">Setup</a> ·
   <a href="docs/privacy.md">Privacy</a> ·
   <a href="docs/architecture.md">Architecture</a> ·
@@ -41,7 +41,7 @@ The first run checks the embedded MCP server with two fictional mailboxes and on
 
 ## Installing a binary release
 
-[Download the DMG](https://github.com/conva-it/dot-connect/releases/download/v0.9.1/Dot-Connect-0.9.1-arm64.dmg), open it and drag **Dot Connect** into **Applications**. Eject the image and launch the app from Applications. Source previews up to 0.7.0 need this first installation by hand.
+[Download the DMG](https://github.com/conva-it/dot-connect/releases/download/v0.9.2/Dot-Connect-0.9.2-arm64.dmg), open it and drag **Dot Connect** into **Applications**. Eject the image and launch the app from Applications. Source previews up to 0.7.0 need this first installation by hand.
 
 Official DMG builds check GitHub for updates. **Settings → Updates** controls background checks and automatic installation. You can also choose **Dot Connect → Check for Updates…**. See [how releases are signed and verified](docs/releasing.md).
 

@@ -160,8 +160,8 @@ extension RemoteCenter {
     var connectionLabel: String {
         switch state {
         case "ready": return paired ? "Connected" : "Ready to pair"
-        case "starting": return "Connecting"
-        case "offline": return "Offline"
+        case "starting": return "Checking tunnel"
+        case "offline": return "Reconnecting"
         case "failed": return "Check connection"
         default: return saved ? "Stopped" : "Not configured"
         }

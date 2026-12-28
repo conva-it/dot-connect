@@ -475,11 +475,23 @@ class Remote:
 class Bridge:
     def __init__(self):
         self.pending = {}
+        self.ready = asyncio.Event()
+
+    def tunnel_state(self, state):
+        self.emit(op="state", state=state)
+        if state == "ready":
+            self.ready.set()
+        else:
+            self.ready.clear()
 
     def emit(self, **msg):
         print(json.dumps(msg, ensure_ascii=True, separators=(",", ":")), flush=True)
 
     async def rpc(self, op, **kwargs):
+        # The first poll can carry a request. Notify Swift of the successful
+        # poll before asking for access. Never replay a command.
+        if op in ("access", "connect") and not self.ready.is_set():
+            await asyncio.wait_for(self.ready.wait(), 4)
         tag = secrets.token_hex(16)
         fut = asyncio.get_running_loop().create_future()
         self.pending[tag] = fut
@@ -500,7 +512,7 @@ class Bridge:
         hub = Remote(self.rpc)
         try:
             async with tunnel.running(
-                initial["tunnel"], initial["runtime"], lambda s: self.emit(op="state", state=s), hub
+                initial["tunnel"], initial["runtime"], self.tunnel_state, hub
             ):
                 initial.clear()
                 try:

@@ -18,9 +18,9 @@ struct SetupPage: View {
     private var validCode: Bool { code.utf8.count == 6 && code.utf8.allSatisfy { (48...57).contains($0) } }
     private var channelStatus: String {
         switch remote.state {
-        case "starting": return "Starting"
+        case "starting": return "Checking tunnel"
         case "ready": return "Online"
-        case "offline": return "Offline"
+        case "offline": return "Reconnecting"
         case "failed": return "Failed"
         default: return remote.saved ? "Stopped" : "Set up"
         }

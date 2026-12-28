@@ -413,7 +413,7 @@ private final class RemoteProcess {
             }
             if new != "ready" { invalidate() }
             state = new
-            notice = new == "offline" ? "Check your network and tunnel permissions." : nil
+            notice = new == "offline" ? "The tunnel isn’t responding. Dot Connect will retry automatically. If this continues, check your network and tunnel permissions." : nil
             return
         }
         guard let tag = m["tag"] as? String, let peer = m["peer"] as? String, peer.utf8.count == 64 else {

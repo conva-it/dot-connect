@@ -19,7 +19,9 @@ from transport import serve_socket
 _CLIENT = Path(sys.executable).resolve().parents[1] / "Tunnel" / "tunnel-client"
 _DIGEST = "3f155c955bc34a52bcb4bca567396d82838c69b68ecf6e89c4657008b6900eb7"
 _INTERVAL = 3.0
-_DEADLINE = 90.0
+_START_GRACE = 10.0
+_DEADLINE = 45.0
+_STALE = 65.0
 _BACKOFF = 2.0
 _MAX_BACKOFF = 60.0
 _TERMINATE_TIMEOUT = 2.0
@@ -83,7 +85,7 @@ def _recent_poll(metrics, now, started):
             except ValueError:
                 continue
             # The client may truncate timestamps to whole seconds.
-            if stamp >= int(started) and 0 <= now - stamp <= 65:
+            if stamp >= int(started) and 0 <= now - stamp <= _STALE:
                 return True
     return False
 
@@ -139,6 +141,8 @@ async def _launch(folder, path, guard, profile, runtime):
             "--config",
             str(profile),
             "--mcp.oauth-discovery=disabled",
+            "--control-plane.initial-poll-timeout",
+            "1s",
             "--health.unix-socket",
             str(folder / "health.sock"),
             cwd=folder,
@@ -162,19 +166,27 @@ async def _wait(stop, delay):
 async def _monitor(path, guard, profile, runtime, emit, stop):
     loop = asyncio.get_running_loop()
     backoff = _BACKOFF
-    while not stop.is_set():
+    if not stop.is_set():
         emit("starting")
+    while not stop.is_set():
         try:
             # One private health socket per process. Never trust a previous child's poll.
             with tempfile.TemporaryDirectory(prefix="c-", dir=path.parent) as tmp:
                 folder = Path(tmp)
-                await asyncio.to_thread(_verify_client)
+                try:
+                    await asyncio.to_thread(_verify_client)
+                except RuntimeError:
+                    if not stop.is_set():
+                        emit("failed")
+                    return
                 if stop.is_set():
                     return
                 started = time.time()
                 child = await _launch(folder, path, guard, profile, runtime)
                 try:
-                    deadline = loop.time() + _DEADLINE
+                    launched = loop.time()
+                    deadline = launched + _DEADLINE
+                    checked = started
                     ready_since = None
                     while child.returncode is None and path.is_socket() and not stop.is_set():
                         connected = await _connected(folder / "health.sock", started)
@@ -183,28 +195,43 @@ async def _monitor(path, guard, profile, runtime, emit, stop):
                         if child.returncode is not None or not path.is_socket():
                             break
                         now = loop.time()
+                        # The event loop clock can pause during Mac sleep. Only
+                        # recycle a suspended client if its poll is still stale.
+                        wall = time.time()
+                        suspended = wall - checked > _STALE
+                        checked = wall
                         if connected:
                             emit("ready")
-                            deadline = now + _DEADLINE
+                            deadline = now + _START_GRACE
                             if ready_since is None:
                                 ready_since = now
                             elif now - ready_since >= 60:
                                 backoff = _BACKOFF
-                        elif now >= deadline:
+                        elif suspended or now >= deadline:
                             emit("offline")
                             break
-                        elif ready_since is not None:
+                        elif ready_since is not None or now - launched >= _START_GRACE:
                             ready_since = None
                             emit("offline")
-                        await _wait(stop, _INTERVAL)
+                        delay = min(_INTERVAL, 0.5) if not connected and now - launched < 4 else _INTERVAL
+                        await _wait(stop, delay)
                     if not stop.is_set() and (child.returncode is not None or not path.is_socket()):
-                        emit("failed")
+                        # Only a missing server socket is fatal. A transient
+                        # client exit should leave the supervisor running.
+                        if not path.is_socket():
+                            emit("failed")
+                            return
+                        emit("offline")
                 finally:
                     await _stop_child(child)
+        except OSError:
+            if not stop.is_set():
+                emit("offline")
         except Exception:
             # No exception, process output, paths, or control-plane data go to the UI.
             if not stop.is_set():
                 emit("failed")
+            return
         if not stop.is_set():
             await _wait(stop, backoff)
             backoff = min(backoff * 2, _MAX_BACKOFF)

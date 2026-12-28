@@ -1,5 +1,6 @@
 """Remote catalog exercised over an isolated local MCP socket. No real native bridge."""
 
+import asyncio
 import base64
 import secrets
 import sqlite3
@@ -33,6 +34,28 @@ CATALOG = {
     "prepare_whatsapp",
     "send_whatsapp",
 }
+
+
+class StartupTests(unittest.IsolatedAsyncioTestCase):
+    async def test_first_access_follows_ready_event_without_replay(self):
+        bridge = remote.Bridge()
+        events = []
+
+        def capture(**event):
+            events.append(event.get("state", event["op"]))
+            if "tag" in event:
+                bridge.pending[event["tag"]].set_result({"ok": True})
+
+        bridge.emit = capture
+        for state in ("starting", "offline"):
+            bridge.tunnel_state(state)
+            task = asyncio.create_task(bridge.rpc("access"))
+            await asyncio.sleep(0.01)
+            self.assertFalse(task.done())
+            bridge.tunnel_state("ready")
+            self.assertEqual(await task, {"ok": True})
+        self.assertEqual(events, ["starting", "ready", "access", "offline", "ready", "access"])
+        self.assertFalse(bridge.pending)
 
 
 class NativeFixture:

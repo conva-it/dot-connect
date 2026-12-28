@@ -69,7 +69,7 @@ Use **⌘K** to find a page or account. Use the arrow keys to select a result, R
 | --- | --- |
 | No tools after an update | Refresh tools in the existing plugin settings and reload the chat. |
 | No mailboxes | Confirm the conversation is paired and the specific mailbox is enabled and connected. |
-| Tunnel offline | Check the Mac's network, workspace access, key permissions and tunnel selection. |
+| Reconnecting | Dot Connect retries automatically. If the status persists, check the Mac’s network, workspace access, key permissions and tunnel selection. |
 | No results on the first page | Continue with the returned cursor while `more` is true. |
 | An attachment fails | Use a supported file from the current chat. Keep the file under 5 MiB and avoid local paths or links pasted from other sites. |
 | Mac restarted | Sign in and open the app. Launch at login starts after macOS authentication. |

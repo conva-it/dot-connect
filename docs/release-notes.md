@@ -1,16 +1,10 @@
-## Dot Connect 0.9.1
+## Dot Connect 0.9.2
 
-[Download Dot Connect for Mac](https://github.com/conva-it/dot-connect/releases/download/v0.9.1/Dot-Connect-0.9.1-arm64.dmg) · Apple Silicon · macOS 14 or later
+[Download Dot Connect for Mac](https://github.com/conva-it/dot-connect/releases/download/v0.9.2/Dot-Connect-0.9.2-arm64.dmg) · Apple Silicon · macOS 14 or later
 
-This is the first public installer. The app and disk image are signed with Developer ID and notarized by Apple. The WhatsApp helper includes the networking fixes in golang.org/x/net v0.64.0.
+Dot Connect now checks the ChatGPT tunnel sooner at launch. If the tunnel client stops or the connection goes stale while your Mac sleeps, Dot Connect reconnects automatically. The menu bar shows **Reconnecting** while it retries.
 
-Quick start opens on first launch. Choose email, WhatsApp or ChatGPT, or skip it and return from Settings. For a custom iCloud domain, the editor distinguishes the sender from the primary iCloud Mail login.
-
-## Sending permissions
-
-Use **Copy test** in the shared mailbox or WhatsApp settings and follow the steps in the paired chat. No message is sent during the test.
-
-Sending without confirmation is a separate, high-risk option for each mailbox and the linked WhatsApp device. Existing permissions stay unchanged. Refresh the plugin in ChatGPT to discover the new tools. ChatGPT can still require approval.
+This release also fixes a timing issue that could reject the first ChatGPT request during startup. Your existing pairing and sending permissions stay in place. Dot Connect never resends messages automatically.
 
 ## Install on an Apple Silicon Mac
 

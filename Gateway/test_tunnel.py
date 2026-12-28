@@ -107,6 +107,8 @@ class SupervisorTests(unittest.IsolatedAsyncioTestCase):
             await self.expect("starting", "ready")
             args, env, content, guard = self.starts[0]
             self.assertEqual(args[0], str(self.binary))
+            self.assertEqual(args[args.index("--control-plane.initial-poll-timeout") + 1], "1s")
+            self.assertNotIn("--control-plane.poll-timeout", args)
             self.assertTrue(guard)
             self.assertNotIn(KEY, str(args) + content)
             self.assertNotIn(guard, str(args) + content)
@@ -192,7 +194,7 @@ class SupervisorTests(unittest.IsolatedAsyncioTestCase):
             self.health.return_value = True
             await self.expect("ready")
             self.children[0].exit()
-            await self.expect("failed", "starting", "ready")
+            await self.expect("offline", "ready")
             self.assertNotEqual(self.starts[0][1]["HOME"], self.starts[1][1]["HOME"])
         self.assertEqual(len(self.starts), 2)
 
@@ -202,7 +204,34 @@ class SupervisorTests(unittest.IsolatedAsyncioTestCase):
             async with self.running():
                 await self.expect("starting", "offline")
                 self.health.return_value = True
+                await self.expect("ready")
+                self.assertIsNotNone(self.children[0].returncode)
+
+    async def test_slow_initial_poll_reports_retry_without_restarting_healthy_client(self):
+        self.health.return_value = False
+        with patch.object(tunnel, "_START_GRACE", 0.01):
+            async with self.running():
+                await self.expect("starting", "offline")
+                self.health.return_value = True
+                await self.expect("ready")
+                self.assertEqual(len(self.starts), 1)
+
+    async def test_wake_recycles_only_the_stale_client(self):
+        clock = MagicMock()
+        clock.time.return_value = 1000
+        with patch.object(tunnel, "time", clock):
+            async with self.running():
                 await self.expect("starting", "ready")
+                clock.time.return_value += 7200
+                await asyncio.sleep(0.035)
+                self.assertEqual(len(self.starts), 1)
+                self.assertEqual(self.states, ["starting", "ready"])
+                self.health.return_value = False
+                clock.time.return_value += 7200
+                await self.expect("offline")
+                self.health.return_value = True
+                await self.expect("ready")
+                self.assertEqual(len(self.starts), 2)
                 self.assertIsNotNone(self.children[0].returncode)
 
     async def test_cancel_during_spawn_reaps_late_child(self):
@@ -231,16 +260,19 @@ class SupervisorTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_launch_errors_are_redacted_and_backoff_is_bounded(self):
         delays = []
+        retried = asyncio.Event()
         self.launch.side_effect = OSError(KEY)
 
         async def wait(stop, delay):
             delays.append(delay)
             if len(delays) == 5:
                 stop.set()
+                retried.set()
 
         with patch.object(tunnel, "_wait", wait):
             async with self.running():
-                await self.expect(*(["starting", "failed"] * 5))
+                await asyncio.wait_for(retried.wait(), 2)
+                self.assertEqual(self.states, ["starting", "offline"])
         self.assertEqual(delays, [0.005, 0.01, 0.02, 0.02, 0.02])
         self.assertNotIn(KEY, str(self.states))
 

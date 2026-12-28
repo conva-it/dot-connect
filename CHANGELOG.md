@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.2
+
+- Request a shorter first poll when starting the ChatGPT tunnel.
+- Recover from a stopped tunnel client or a stale connection after sleep. Show **Reconnecting** while retrying.
+- Wait for the first successful poll before checking an incoming request’s permissions. Sending requests are never replayed.
+
 ## 0.9.1
 
 - Publish the first signed and notarized Apple Silicon installer with a signed Sparkle update feed.
